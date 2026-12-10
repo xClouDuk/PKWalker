@@ -58,5 +58,19 @@
                     android:scheme="wear" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".widget.PkWalkerWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.pkwalker.mobile.widget.ACTION_CHECK_GIFT" />
+                <action android:name="com.pkwalker.mobile.widget.ACTION_REFRESH_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pkwalker_widget_info" />
+        </receiver>
     </application>
 </manifest>

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
+import com.pkwalker.mobile.widget.PkWalkerWidgetProvider
 import com.pkwalker.shared.achievements.AchievementCatalog
 import com.pkwalker.shared.achievements.AchievementEngine
 import com.pkwalker.shared.achievements.AchievementMetrics
@@ -92,6 +93,7 @@ class CompanionRepository(private val context: Context) {
             val next = evaluateHubAchievements(transform(current))
             prefs[Keys.STATE_JSON] = PkWalkerJson.encode(next)
         }
+        PkWalkerWidgetProvider.requestUpdate(context)
     }
 
     suspend fun addPokemonToBox(pokemon: List<WalkerPokemon>, banner: String) {

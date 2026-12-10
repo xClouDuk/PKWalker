@@ -47,7 +47,7 @@ class RadarButtonComplicationService : SuspendingComplicationDataSourceService()
 class DowsingButtonComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData =
         ShortTextComplicationData.Builder(
-            text = PlainComplicationText.Builder("●").build(),
+            text = PlainComplicationText.Builder("▶").build(),
             contentDescription = PlainComplicationText.Builder("Open Dowsing").build()
         )
             .setTitle(PlainComplicationText.Builder("DWS").build())
@@ -56,7 +56,7 @@ class DowsingButtonComplicationService : SuspendingComplicationDataSourceService
 
     override fun getPreviewData(type: ComplicationType): ComplicationData =
         ShortTextComplicationData.Builder(
-            text = PlainComplicationText.Builder("●").build(),
+            text = PlainComplicationText.Builder("▶").build(),
             contentDescription = PlainComplicationText.Builder("Dowsing").build()
         )
             .setTitle(PlainComplicationText.Builder("DWS").build())
@@ -66,7 +66,7 @@ class DowsingButtonComplicationService : SuspendingComplicationDataSourceService
 class BagButtonComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData =
         ShortTextComplicationData.Builder(
-            text = PlainComplicationText.Builder("▶").build(),
+            text = PlainComplicationText.Builder("●").build(),
             contentDescription = PlainComplicationText.Builder("Open Bag and Config").build()
         )
             .setTitle(PlainComplicationText.Builder("BAG").build())
@@ -75,7 +75,7 @@ class BagButtonComplicationService : SuspendingComplicationDataSourceService() {
 
     override fun getPreviewData(type: ComplicationType): ComplicationData =
         ShortTextComplicationData.Builder(
-            text = PlainComplicationText.Builder("▶").build(),
+            text = PlainComplicationText.Builder("●").build(),
             contentDescription = PlainComplicationText.Builder("Bag").build()
         )
             .setTitle(PlainComplicationText.Builder("BAG").build())

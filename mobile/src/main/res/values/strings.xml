@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PKWalker Companion</string>
+    <string name="widget_name">PKWalker Handheld</string>
+    <string name="widget_description">Resizable PKWalker handheld companion showing your partner, steps, Watts, and quick Radar / Gift / Dowsing controls.</string>
 </resources>

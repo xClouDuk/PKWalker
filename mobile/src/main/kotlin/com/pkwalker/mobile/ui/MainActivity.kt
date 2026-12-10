@@ -97,6 +97,13 @@ private enum class WalkerSubMode(val label: String) {
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_WIDGET_ACTION = "pkwalker_widget_action"
+        const val WIDGET_ACTION_HANDHELD = "HANDHELD"
+        const val WIDGET_ACTION_RADAR = "RADAR"
+        const val WIDGET_ACTION_DOWSING = "DOWSING"
+    }
+
     private lateinit var repository: CompanionRepository
     private lateinit var syncClient: MobileWearSyncClient
     private lateinit var pkForgeInterop: PkForgeInteropManager
@@ -107,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private var pendingExportBox: List<WalkerPokemon> = emptyList()
     private val resumeTick = mutableIntStateOf(0)
     private val spriteSyncBusy = mutableStateOf(false)
+    private val pendingWidgetAction = mutableStateOf<String?>(null)
 
     private val activityRecognitionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -252,6 +260,38 @@ class MainActivity : ComponentActivity() {
             var courseDrawerOpen by remember { mutableStateOf(false) }
             val currentResumeTick by resumeTick
             val isSpriteBusy by spriteSyncBusy
+            val queuedWidgetAction by pendingWidgetAction
+
+            LaunchedEffect(queuedWidgetAction) {
+                val widgetAction = queuedWidgetAction ?: return@LaunchedEffect
+                pendingWidgetAction.value = null
+                activeTab = MobileTab.WALKER
+                walkerSubMode = WalkerSubMode.HANDHELD
+                when (widgetAction) {
+                    WIDGET_ACTION_RADAR -> {
+                        when (val res = repository.startPhoneRadar()) {
+                            is RadarStartResult.Ready -> {
+                                radarBattle = res.battle
+                                syncClient.pushPhoneSessionToWatch(res.updatedSession)
+                            }
+                            is RadarStartResult.Unavailable -> {
+                                repository.update { it.copy(lastStatusBanner = res.reason) }
+                            }
+                        }
+                    }
+                    WIDGET_ACTION_DOWSING -> {
+                        when (val res = repository.startPhoneDowsing()) {
+                            is DowsingStartResult.Ready -> {
+                                dowsingState = res.state
+                                syncClient.pushPhoneSessionToWatch(res.updatedSession)
+                            }
+                            is DowsingStartResult.Unavailable -> {
+                                repository.update { it.copy(lastStatusBanner = res.reason) }
+                            }
+                        }
+                    }
+                }
+            }
 
             LaunchedEffect(Unit) {
                 val diskCount = withContext(Dispatchers.IO) {
@@ -884,6 +924,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        val widgetAction = intent.getStringExtra(EXTRA_WIDGET_ACTION)
+        if (!widgetAction.isNullOrBlank()) {
+            pendingWidgetAction.value = widgetAction
+            intent.removeExtra(EXTRA_WIDGET_ACTION)
+        }
         val action = intent.action ?: return
         if (action == Intent.ACTION_SEND) {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)

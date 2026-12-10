@@ -396,7 +396,7 @@
         <!-- 3 PERMANENT HARDWARE BUTTON SLOTS ON WATCH FACE (Active-Only)    -->
         <!-- ================================================================ -->
         <ComplicationSlot
-            slotId="4"
+            slotId="14"
             name="@string/slot_radar_name"
             x="96"
             y="312"
@@ -439,8 +439,8 @@
         </ComplicationSlot>
 
         <ComplicationSlot
-            slotId="5"
-            name="@string/slot_dowsing_name"
+            slotId="15"
+            name="@string/slot_bag_name"
             x="187"
             y="322"
             width="76"
@@ -449,7 +449,7 @@
             isCustomizable="TRUE">
             <BoundingBox x="0" y="0" width="76" height="76" />
             <DefaultProviderPolicy
-                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.DowsingButtonComplicationService"
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.BagButtonComplicationService"
                 primaryProviderType="SHORT_TEXT"
                 defaultSystemProvider="EMPTY"
                 defaultSystemProviderType="SHORT_TEXT" />
@@ -482,8 +482,8 @@
         </ComplicationSlot>
 
         <ComplicationSlot
-            slotId="6"
-            name="@string/slot_bag_name"
+            slotId="16"
+            name="@string/slot_dowsing_name"
             x="290"
             y="312"
             width="64"
@@ -492,7 +492,7 @@
             isCustomizable="TRUE">
             <BoundingBox x="0" y="0" width="64" height="64" />
             <DefaultProviderPolicy
-                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.BagButtonComplicationService"
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.DowsingButtonComplicationService"
                 primaryProviderType="SHORT_TEXT"
                 defaultSystemProvider="EMPTY"
                 defaultSystemProviderType="SHORT_TEXT" />

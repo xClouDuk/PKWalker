@@ -43,10 +43,10 @@
 - **2 Selectable Shell Themes:** Switch directly in the watch face customizer between **Classic Capsule** (glossy red/white shell + matte retro sage LCD) and **4-Shade LCD** (classic monochrome olive).
 - **Minimal Burn-In-Safe AOD:** Drops shell fills and borders to pure `#000000` AMOLED black, keeping only floating time, battery %, weather, static partner sprite, steps, and Watts.
 - **Living Partner Animation:** Partner sprites bounce, pace horizontally, and squash/stretch smoothly while active.
-- **3 Permanent Hardware Quick-Launch Buttons:** Tap **`◀ RDR`** (PK Radar), **`● DWS`** (Dowsing), or **`▶ BAG`** (Bag, Routes & Config) directly on the watch face.
+- **3 Permanent Hardware Quick-Launch Buttons:** Tap **`◀ RDR`** (PK Radar, left), **`● BAG`** (Bag, Routes & Config, middle), or **`▶ DWS`** (Dowsing, right) directly on the watch face, with Battery % (top left), Weather (top right), synced PKWalker Stroll/Daily Steps (bottom left), and Watts (bottom right).
 
 ### Watch App (`:wear`)
-- **Passive Step Tracking:** Uses Wear OS `HealthServicesClient` (`STEPS_DAILY`) to convert walking into **Watts** (`20 steps = 1W`) and **XP** (`1 step = 1 XP`, classic 1-level-per-stroll cap with an optional *Uncapped XP Mode*).
+- **Passive Step Tracking:** Uses Wear OS `HealthServicesClient` (`PassiveListenerService`) backed by hardware `TYPE_STEP_COUNTER` to convert walking into **Watts** (`20 steps = 1W`) and **XP** (`1 step = 1 XP`, classic 1-level-per-stroll cap with an optional *Uncapped XP Mode*), synced 1:1 with the watch face.
 - **PK Radar (`10W`):** Encounter and battle wild visitors (`Hit`, `Evade`, `Catch`) with segmented retro HP bars and animated 2-frame sprites (up to 3 visitors per stroll).
 - **Dowsing Machine (`3W`):** Search 6 grass patches with 2 tries and `"It's near!"` / `"It's far away..."` proximity hints (up to 3 items per stroll).
 - **Hourly Wake Gift & Bored System:** On wake/open (once every 60 minutes, 40% trigger chance), partners gift items from index `0..8` of the active route's 10-item table based on hourly steps (`>= 500`), award `+50W` if holding 3 items, share friendship-scaled Watts (`10W–50W`), or give a bored comment after an hour with `< 50` steps.
@@ -54,6 +54,7 @@
 
 ### Phone Companion Hub & Standalone Walker (`:mobile`)
 - **Standalone Phone Walker Mode (No Watch Required):** Enable **Phone Walker Mode** in the **Walker** tab to track daily steps directly via your phone's hardware step counter (`TYPE_STEP_COUNTER`) and use the full in-app **Handheld PKWalker** (PK Radar, Dowsing, Wake Gifts, Routes, and Return Stroll). Every action syncs bidirectionally whenever a Wear OS watch is connected.
+- **Resizable Home Screen Widget:** Add the **PKWalker Handheld** widget to your Android home screen (Classic Capsule or 4-Shade LCD style) showing your live partner sprite, steps, Watts, and quick **Radar / Gift / Dowsing** shortcuts.
 - **Adaptive Dark-First UI:** Dark mode by default with Light and System Auto toggles; bottom `NavigationBar` when folded and `NavigationRail` + split panes when unfolded.
 - **32 Scenic Routes (Gen 1–9):** Includes all **8 Pre-National** routes, **12 Post-National** routes, **7 Special** routes, and **5 dedicated Gen 5–9 regional routes** (*Unova Meadow*, *Kalos Promenade*, *Alola Coral Shore*, *Galar Wild Area*, *Paldea Crater*) inside a slide-in visual route drawer with custom biome artwork.
 - **PKPark:** Display up to **30** Box companions in 4 selectable pixel-art habitats (*Sunlit Commons*, *Lakeside Pond*, *Autumn Woods*, *Starlit Clearing*) with wandering 2-frame sprites, thought bubbles, and an interactive **Field Journal**.
@@ -104,7 +105,7 @@ Download the APKs for your setup from the latest **GitHub Release**:
 3. **`PKWalker-vX.Y.Z-watch-face.apk`** — Wear OS 5+ Watch Face Format v2 watch face *(optional)*.
 
 ### 1. Phone Installation (No PC / ADB Needed)
-1. Download `PKWalker-v1.1.5-phone.apk` directly on your Android phone.
+1. Download `PKWalker-v1.2.0-phone.apk` directly on your Android phone.
 2. Tap the downloaded `.apk` file to install it (Android will ask once to allow *"Install unknown apps"* for your browser or Files app).
 3. If you don't own a Wear OS smartwatch, open PKWalker -> **Walker** tab -> toggle **Phone Walker Mode (Standalone)** ON and you're ready to go!
 
@@ -133,12 +134,12 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 <details open>
 <summary><strong>Option 1 (Easiest): Install Straight From Your Android Phone — No PC Required</strong></summary>
 
-1. Download `PKWalker-v1.1.5-watch-app.apk` and `PKWalker-v1.1.5-watch-face.apk` onto your phone.
+1. Download `PKWalker-v1.2.0-watch-app.apk` and `PKWalker-v1.2.0-watch-face.apk` onto your phone.
 2. Install **[Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2)** (free on Google Play) on your phone.
 3. On your watch's **Wireless debugging** screen, tap **Pair new device** — it will show an **IP address & port** (for example `192.168.1.42:41234`) and a **6-digit pairing code**.
 4. Open **Wear Installer 2** on your phone -> tap **Settings / Pair** and enter that IP address, port, and 6-digit code *(one-time setup)*.
-5. Open the **Custom APK** tab in **Wear Installer 2**, pick `PKWalker-v1.1.5-watch-app.apk`, and tap **Install**.
-6. Repeat for `PKWalker-v1.1.5-watch-face.apk`.
+5. Open the **Custom APK** tab in **Wear Installer 2**, pick `PKWalker-v1.2.0-watch-app.apk`, and tap **Install**.
+6. Repeat for `PKWalker-v1.2.0-watch-face.apk`.
 
 </details>
 
@@ -146,7 +147,7 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 <summary><strong>Option 2: Install From a Windows or Mac Computer (ADB)</strong></summary>
 
 1. Download Google's free **[Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)** zip and unzip it into a folder.
-2. Copy `PKWalker-v1.1.5-watch-app.apk` and `PKWalker-v1.1.5-watch-face.apk` into that unzipped `platform-tools` folder.
+2. Copy `PKWalker-v1.2.0-watch-app.apk` and `PKWalker-v1.2.0-watch-face.apk` into that unzipped `platform-tools` folder.
 3. Open **PowerShell / Command Prompt** (Windows) or **Terminal** (Mac) inside that folder.
 4. **One-time pairing:** On your watch's **Wireless debugging** screen, tap **Pair new device**, then run using the pairing IP & port shown on the watch:
    ```bash
@@ -159,8 +160,8 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
    ```
 6. **Install both APKs:**
    ```bash
-   adb install -r PKWalker-v1.1.5-watch-app.apk
-   adb install -r PKWalker-v1.1.5-watch-face.apk
+   adb install -r PKWalker-v1.2.0-watch-app.apk
+   adb install -r PKWalker-v1.2.0-watch-face.apk
    ```
    *(On Windows PowerShell, prefix with `.\adb` if `adb` is not in your system PATH.)*
 
