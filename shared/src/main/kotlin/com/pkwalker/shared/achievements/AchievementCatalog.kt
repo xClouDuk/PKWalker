@@ -15,6 +15,7 @@ object AchievementCatalog {
         addAll(716..721)
         addAll(785..809)
         addAll(888..898)
+        add(905)
         addAll(1001..1025)
     }
 

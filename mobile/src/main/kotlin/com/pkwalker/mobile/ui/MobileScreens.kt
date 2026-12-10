@@ -677,7 +677,7 @@ fun SpritesAndSettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("About PKWalker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "PKWalker v1.2.0 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
+                        text = "PKWalker v1.2.1 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedButton(onClick = onOpenSupportUrl) {

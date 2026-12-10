@@ -302,7 +302,8 @@ class CompanionRepository(private val context: Context) {
             val next = if (battle.caught) {
                 val committed = PkWalkerEngine.commitCaughtVisitor(current, battle.wildPokemon)
                 val course = CourseCatalog.findById(current.courseId)
-                val encMinSteps = course.wildPool.firstOrNull { it.speciesId == battle.wildPokemon.speciesId }?.minSteps ?: 0
+                val encMinSteps = CourseCatalog.effectiveWildPool(course)
+                    .firstOrNull { it.speciesId == battle.wildPokemon.speciesId }?.minSteps ?: 0
                 val isRare = battle.wildPokemon.isShiny || encMinSteps >= 3000 || battle.wildPokemon.level >= 15
                 val isLegendary = battle.wildPokemon.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS
                 committed.copy(

@@ -403,7 +403,7 @@ fun CoursePickerDrawer(
                                                 )
                                             }
                                             Text(
-                                                text = course.regionTag,
+                                                text = "${course.regionTag} • ${CourseCatalog.effectiveWildPool(course).size} species",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,

@@ -227,7 +227,7 @@ class PkWalkerEngineTest {
             watts = 100
         )
 
-        val spawnedLegendary = (1..250).any { seed ->
+        val spawnedLegendary = (1..1000).any { seed ->
             val res = PkWalkerEngine.startPokeRadar(session, rng = Random(seed))
             res is RadarStartResult.Ready && res.battle.wildPokemon.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS
         }
@@ -296,5 +296,43 @@ class PkWalkerEngineTest {
         assertEquals(400, mergedStale.stepsThisStroll)
         assertEquals(8_000L, mergedStale.lifetimeSteps)
         assertEquals(1_000L, mergedStale.updatedAtEpochMs)
+    }
+
+    @Test
+    fun `all 1025 national dex species have real names and are catchable via PK Radar across the 32 routes`() {
+        val allSpecies = NationalDexCatalog.allSpecies()
+        assertEquals(1025, allSpecies.size)
+        allSpecies.forEach { meta ->
+            assertTrue(
+                "Species #${meta.dexNumber} fell back to placeholder name ${meta.name}",
+                !meta.name.startsWith("Pokemon #")
+            )
+        }
+
+        val allCatchableIds = CourseCatalog.allCourses
+            .flatMap { CourseCatalog.effectiveWildPool(it) }
+            .map { it.speciesId }
+            .toSet()
+
+        val missing = (1..1025).filter { it !in allCatchableIds }
+        assertTrue("Missing species from route pools: $missing", missing.isEmpty())
+
+        CourseCatalog.allCourses.forEach { course ->
+            val zeroStepSpecies = CourseCatalog.effectiveWildPool(course)
+                .filter { it.minSteps == 0 }
+                .map { it.speciesId }
+                .distinct()
+            assertTrue(
+                "Route ${course.name} only has ${zeroStepSpecies.size} zero-step species",
+                zeroStepSpecies.size >= 8
+            )
+        }
+
+        val partner = NationalDexCatalog.createPokemon(dexNumber = 25, level = 10)
+        val session = StrollSession(activePokemon = partner, courseId = "refreshing_field", watts = 1000, stepsThisStroll = 0)
+        val distinctZeroStep = (1..40).mapNotNull { seed ->
+            (PkWalkerEngine.startPokeRadar(session, rng = Random(seed)) as? RadarStartResult.Ready)?.battle?.wildPokemon?.speciesId
+        }.toSet()
+        assertTrue("Expected varied zero-step radar encounters, got $distinctZeroStep", distinctZeroStep.size >= 6)
     }
 }

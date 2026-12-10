@@ -1,10 +1,12 @@
 package com.pkwalker.shared.catalog
 
+import com.pkwalker.shared.achievements.AchievementCatalog
 import com.pkwalker.shared.model.Course
 import com.pkwalker.shared.model.CourseCategory
 import com.pkwalker.shared.model.CourseEncounter
 import com.pkwalker.shared.model.CourseItemDrop
 import com.pkwalker.shared.model.PokemonType
+import com.pkwalker.shared.model.SpeciesMetadata
 
 object CourseCatalog {
 
@@ -964,4 +966,172 @@ object CourseCatalog {
 
     fun findById(id: String): Course =
         allCourses.firstOrNull { it.id == id } ?: allCourses.first()
+
+    private val expandedPoolsByCourseId: Map<String, List<CourseEncounter>> by lazy {
+        buildExpandedPools()
+    }
+
+    /**
+     * Returns the full regional/biome encounter pool for [course], combining curated signature
+     * encounters with complete 1..1025 National Dex coverage so every species is catchable
+     * via PK Radar across its appropriate region and habitat.
+     */
+    fun effectiveWildPool(course: Course): List<CourseEncounter> =
+        expandedPoolsByCourseId[course.id] ?: course.wildPool
+
+    private fun buildExpandedPools(): Map<String, List<CourseEncounter>> {
+        val byRoute = allCourses.associate { course ->
+            val seeded = LinkedHashMap<Int, CourseEncounter>()
+            course.wildPool.forEach { enc ->
+                seeded[enc.speciesId] = enc.copy(weight = enc.weight.coerceAtMost(14))
+            }
+            course.id to seeded
+        }
+
+        NationalDexCatalog.allSpecies().forEach { meta ->
+            val encounter = encounterForSpecies(meta)
+            routesForSpecies(meta).forEach { routeId ->
+                val map = byRoute[routeId]
+                if (map != null && meta.dexNumber !in map) {
+                    map[meta.dexNumber] = encounter
+                }
+            }
+        }
+
+        // Ensure every single route offers at least 10 zero-step species matching its biome/type
+        val stageZeroNonLegendaries = NationalDexCatalog.allSpecies()
+            .filter { !it.isLegendaryOrMythical && it.dexNumber !in AchievementCatalog.LEGENDARY_DEX_IDS && it.evolutionStage == 0 }
+        allCourses.forEach { course ->
+            val map = byRoute[course.id] ?: return@forEach
+            var zeroCount = map.values.count { it.minSteps == 0 }
+            if (zeroCount < 10) {
+                val candidates = stageZeroNonLegendaries
+                    .filter { it.dexNumber !in map }
+                    .sortedByDescending { if (course.weatherBonusType in it.types) 1 else 0 }
+                for (meta in candidates) {
+                    if (zeroCount >= 10) break
+                    map[meta.dexNumber] = encounterForSpecies(meta)
+                    zeroCount++
+                }
+            }
+        }
+
+        return byRoute.mapValues { (_, map) -> map.values.toList() }
+    }
+
+    private fun encounterForSpecies(meta: SpeciesMetadata): CourseEncounter {
+        val legendary = meta.isLegendaryOrMythical || meta.dexNumber in AchievementCatalog.LEGENDARY_DEX_IDS
+        return when {
+            legendary -> CourseEncounter(
+                speciesId = meta.dexNumber,
+                minSteps = 7500,
+                level = 30,
+                weight = 2
+            )
+            meta.evolutionStage == 0 -> CourseEncounter(
+                speciesId = meta.dexNumber,
+                minSteps = 0,
+                level = 5 + (meta.dexNumber % 6),
+                weight = 12
+            )
+            meta.evolutionStage == 1 -> CourseEncounter(
+                speciesId = meta.dexNumber,
+                minSteps = 1000,
+                level = 14 + (meta.dexNumber % 6),
+                weight = 8
+            )
+            else -> CourseEncounter(
+                speciesId = meta.dexNumber,
+                minSteps = 3500,
+                level = 22 + (meta.dexNumber % 7),
+                weight = 5
+            )
+        }
+    }
+
+    private fun routesForSpecies(meta: SpeciesMetadata): List<String> {
+        val routes = LinkedHashSet<String>()
+        val types = meta.types
+        val primary = meta.primaryType
+        val isGen1 = meta.generation == 1
+
+        when (meta.generation) {
+            1, 2 -> {
+                val biome = when {
+                    primary == PokemonType.WATER || primary == PokemonType.ICE ->
+                        if (isGen1) "beautiful_beach" else "blue_lake"
+                    primary == PokemonType.GRASS || primary == PokemonType.BUG ->
+                        if (isGen1) "refreshing_field" else "noisy_forest"
+                    primary == PokemonType.FIRE || primary == PokemonType.ROCK ||
+                        primary == PokemonType.GROUND || primary == PokemonType.FIGHTING -> "rugged_road"
+                    primary == PokemonType.GHOST || primary == PokemonType.DARK ||
+                        primary == PokemonType.DRAGON || primary == PokemonType.STEEL -> "dim_cave"
+                    primary == PokemonType.ELECTRIC || primary == PokemonType.NORMAL ->
+                        if (meta.dexNumber % 2 == 0) "suburban_area" else "refreshing_field"
+                    else -> if (isGen1) "town_outskirts" else "noisy_forest"
+                }
+                routes += biome
+            }
+            3 -> {
+                val biome = when {
+                    primary == PokemonType.WATER || primary == PokemonType.ICE -> "warm_beach"
+                    primary == PokemonType.FIRE || primary == PokemonType.ROCK ||
+                        primary == PokemonType.GROUND || primary == PokemonType.FIGHTING -> "volcano_path"
+                    primary == PokemonType.GRASS || primary == PokemonType.BUG ||
+                        primary == PokemonType.FLYING || primary == PokemonType.FAIRY -> "treehouse"
+                    primary == PokemonType.GHOST || primary == PokemonType.DARK ||
+                        primary == PokemonType.DRAGON || primary == PokemonType.STEEL ||
+                        primary == PokemonType.PSYCHIC || primary == PokemonType.POISON -> "scary_cave"
+                    else -> "hoenn_field"
+                }
+                routes += biome
+            }
+            4 -> {
+                val biome = when {
+                    primary == PokemonType.ICE -> "icy_mountain_rd"
+                    primary == PokemonType.GRASS || primary == PokemonType.BUG ||
+                        primary == PokemonType.POISON -> "big_forest"
+                    primary == PokemonType.WATER -> "white_lake"
+                    primary == PokemonType.ELECTRIC || primary == PokemonType.FLYING -> "stormy_beach"
+                    primary == PokemonType.FAIRY || primary == PokemonType.PSYCHIC -> "resort"
+                    primary == PokemonType.STEEL || primary == PokemonType.ROCK ||
+                        primary == PokemonType.GROUND || primary == PokemonType.GHOST ||
+                        primary == PokemonType.DARK || primary == PokemonType.DRAGON ||
+                        primary == PokemonType.FIRE -> "quiet_cave"
+                    else -> "sinnoh_field"
+                }
+                routes += biome
+            }
+            5 -> routes += "unova_meadow"
+            6 -> routes += "kalos_promenade"
+            7 -> routes += "alola_coral_shore"
+            8 -> routes += "galar_wild_area"
+            else -> routes += "paldea_crater"
+        }
+
+        // Thematic cross-listings on Special routes so every Special trail also has rich variety
+        if (PokemonType.ELECTRIC in types && (meta.evolutionStage == 0 || meta.dexNumber % 2 == 0)) {
+            routes += "yellow_forest"
+        }
+        if (PokemonType.WATER in types && meta.dexNumber % 3 == 0) {
+            routes += "beyond_the_sea"
+        }
+        if (types.any { it == PokemonType.GHOST || it == PokemonType.DARK || it == PokemonType.FAIRY } && meta.dexNumber % 2 == 0) {
+            routes += "nights_skys_edge"
+        }
+        if (types.any { it == PokemonType.FIGHTING || it == PokemonType.NORMAL || it == PokemonType.FLYING } && meta.dexNumber % 4 == 0) {
+            routes += "rally"
+        }
+        if (types.any { it == PokemonType.PSYCHIC || it == PokemonType.NORMAL || it == PokemonType.FLYING } && meta.dexNumber % 4 == 1) {
+            routes += "sightseeing"
+        }
+        if (types.any { it == PokemonType.DRAGON || it == PokemonType.STEEL || it == PokemonType.FIGHTING } && meta.dexNumber % 3 == 0) {
+            routes += "winners_path"
+        }
+        if (types.any { it == PokemonType.FAIRY || it == PokemonType.GRASS || it == PokemonType.NORMAL } && meta.dexNumber % 4 == 2) {
+            routes += "amity_meadow"
+        }
+
+        return routes.toList()
+    }
 }

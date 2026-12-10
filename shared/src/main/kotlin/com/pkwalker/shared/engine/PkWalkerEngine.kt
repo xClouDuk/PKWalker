@@ -332,7 +332,13 @@ object PkWalkerEngine {
         }
 
         val course = CourseCatalog.findById(session.courseId)
-        val encounter = pickWeightedEncounter(course, session.stepsThisStroll, session.weather, rng)
+        val encounter = pickWeightedEncounter(
+            course = course,
+            steps = session.stepsThisStroll,
+            weather = session.weather,
+            lastSpeciesId = session.caughtVisitors.lastOrNull()?.speciesId,
+            rng = rng
+        )
         val shinyDenominator = if (session.stepsThisStroll >= SHINY_BOOST_STEP_THRESHOLD) {
             SHINY_ODDS_HIGH_STEPS
         } else {
@@ -631,14 +637,22 @@ object PkWalkerEngine {
         course: Course,
         steps: Int,
         weather: WeatherState,
+        lastSpeciesId: Int?,
         rng: Random
     ) = run {
-        val eligible = course.wildPool.filter { steps >= it.minSteps }
-            .ifEmpty { course.wildPool }
+        val pool = CourseCatalog.effectiveWildPool(course)
+        val eligible = pool.filter { steps >= it.minSteps }
+            .ifEmpty { pool }
         val weighted = eligible.map { enc ->
             val meta = NationalDexCatalog.lookup(enc.speciesId)
             val bonus = if (weather.enabled && isWeatherAligned(weather, meta.types)) 10 else 0
-            enc to (enc.weight + bonus)
+            val baseWeight = enc.weight + bonus
+            val adjusted = if (eligible.size > 1 && enc.speciesId == lastSpeciesId) {
+                (baseWeight / 2).coerceAtLeast(1)
+            } else {
+                baseWeight
+            }
+            enc to adjusted
         }
         val total = weighted.sumOf { it.second }.coerceAtLeast(1)
         var roll = rng.nextInt(total)

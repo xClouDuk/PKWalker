@@ -251,6 +251,43 @@ object NationalDexCatalog {
         add(996, "Frigibax", PokemonType.DRAGON, PokemonType.ICE, GrowthRate.SLOW)
         add(1000, "Gholdengo", PokemonType.STEEL, PokemonType.GHOST, GrowthRate.SLOW)
         add(1024, "Terapagos", PokemonType.NORMAL, null, GrowthRate.SLOW)
+
+        loadEmbeddedNationalDex()
+    }
+
+    private fun MutableMap<Int, SpeciesMetadata>.loadEmbeddedNationalDex() {
+        val stream = NationalDexCatalog::class.java.getResourceAsStream("/national_dex_1025.tsv") ?: return
+        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+            lines.forEach { rawLine ->
+                val line = rawLine.trim()
+                if (line.isEmpty()) return@forEach
+                val parts = line.split('|')
+                if (parts.size < 8) return@forEach
+                val dex = parts[0].toIntOrNull() ?: return@forEach
+                val name = parts[1]
+                val gen = parts[2].toIntOrNull() ?: generationForDex(dex)
+                val primary = runCatching { PokemonType.valueOf(parts[3]) }.getOrNull() ?: return@forEach
+                val secondary = parts[4].takeIf { it.isNotEmpty() }?.let {
+                    runCatching { PokemonType.valueOf(it) }.getOrNull()
+                }
+                val growth = runCatching { GrowthRate.valueOf(parts[5]) }.getOrDefault(GrowthRate.MEDIUM_FAST)
+                val stage = parts[6].toIntOrNull() ?: 0
+                val isLegendary = parts[7] == "1"
+                put(
+                    dex,
+                    SpeciesMetadata(
+                        dexNumber = dex,
+                        name = name,
+                        generation = gen,
+                        primaryType = primary,
+                        secondaryType = secondary,
+                        growthRate = growth,
+                        evolutionStage = stage,
+                        isLegendaryOrMythical = isLegendary
+                    )
+                )
+            }
+        }
     }
 
     fun generationForDex(dexNumber: Int): Int = when (dexNumber) {
@@ -283,6 +320,9 @@ object NationalDexCatalog {
     }
 
     fun allCurated(): List<SpeciesMetadata> = curatedEntries.values.sortedBy { it.dexNumber }
+
+    fun allSpecies(): List<SpeciesMetadata> =
+        (MIN_DEX..MAX_DEX).map { lookup(it) }
 
     /**
      * Allows loading an external JSON array of SpeciesMetadata (e.g. full 1..1025 dump)

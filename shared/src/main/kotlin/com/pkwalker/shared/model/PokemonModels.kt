@@ -62,7 +62,9 @@ data class SpeciesMetadata(
     val primaryType: PokemonType,
     val secondaryType: PokemonType? = null,
     val baseExpYield: Int = 100,
-    val growthRate: GrowthRate = GrowthRate.MEDIUM_FAST
+    val growthRate: GrowthRate = GrowthRate.MEDIUM_FAST,
+    val evolutionStage: Int = 0,
+    val isLegendaryOrMythical: Boolean = false
 ) {
     val types: List<PokemonType>
         get() = listOfNotNull(primaryType, secondaryType)
