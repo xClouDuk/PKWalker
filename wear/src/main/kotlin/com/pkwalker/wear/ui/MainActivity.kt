@@ -26,6 +26,7 @@ import com.pkwalker.shared.model.StrollSession
 import com.pkwalker.wear.BuildConfig
 import com.pkwalker.wear.data.WearSessionRepository
 import com.pkwalker.wear.sensors.HealthServicesStepTracker
+import com.pkwalker.wear.sensors.WatchHardwareStepReader
 import com.pkwalker.wear.sync.WearDataLayerClient
 import com.pkwalker.wear.ui.theme.PkWalkerWearTheme
 import kotlinx.coroutines.launch
@@ -220,6 +221,12 @@ class MainActivity : ComponentActivity() {
                         onToggleUncappedXp = { uncapped ->
                             scope.launch { repository.toggleUncappedXp(uncapped) }
                         },
+                        onToggleWatchFaceDailySteps = { showDaily ->
+                            scope.launch {
+                                repository.setShowDailyStepsOnWatchFace(showDaily)
+                                syncClient.pushSessionToPhone(repository.currentSession())
+                            }
+                        },
                         onAddTestSteps = {
                             if (BuildConfig.DEBUG) {
                                 scope.launch {
@@ -238,12 +245,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (WatchHardwareStepReader.hasActivityPermission(this)) {
+            stepTracker.register()
+            stepTracker.startForegroundLiveTracking()
+        }
         lifecycleScope.launch {
             runCatching {
+                WatchHardwareStepReader.syncStepsNow(applicationContext, repository, syncClient)
                 val gift = repository.checkWakeGift()
                 syncClient.pushSessionToPhone(gift.session)
                 syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
             }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        stepTracker.stopForegroundLiveTracking()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::stepTracker.isInitialized) {
+            stepTracker.stopForegroundLiveTracking()
         }
     }
 
@@ -266,6 +290,7 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
         if (granted) {
             stepTracker.register()
+            stepTracker.startForegroundLiveTracking()
         } else {
             permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         }

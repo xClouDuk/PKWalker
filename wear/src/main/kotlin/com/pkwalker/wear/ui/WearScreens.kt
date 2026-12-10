@@ -725,6 +725,7 @@ fun WearSettingsScreen(
     session: StrollSession,
     onToggleTheme: (DisplayTheme) -> Unit,
     onToggleUncappedXp: (Boolean) -> Unit,
+    onToggleWatchFaceDailySteps: (Boolean) -> Unit,
     onAddTestSteps: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -762,6 +763,24 @@ fun WearSettingsScreen(
                 label = { Text("Uncapped XP Mode", fontSize = 11.sp) },
                 secondaryLabel = { Text(if (session.uncappedXpMode) "Multi-level strolls" else "Classic +1 Lv/stroll", fontSize = 9.sp) },
                 toggleControl = { androidx.wear.compose.material.Switch(checked = session.uncappedXpMode) },
+                colors = ToggleChipDefaults.toggleChipColors(
+                    checkedStartBackgroundColor = palette.surface,
+                    uncheckedStartBackgroundColor = palette.surface
+                )
+            )
+        }
+        item {
+            ToggleChip(
+                checked = session.showDailyStepsOnWatchFace,
+                onCheckedChange = onToggleWatchFaceDailySteps,
+                label = { Text("Face: Daily Steps", fontSize = 11.sp) },
+                secondaryLabel = {
+                    Text(
+                        if (session.showDailyStepsOnWatchFace) "Showing today's steps" else "Showing stroll steps (1:1)",
+                        fontSize = 9.sp
+                    )
+                },
+                toggleControl = { androidx.wear.compose.material.Switch(checked = session.showDailyStepsOnWatchFace) },
                 colors = ToggleChipDefaults.toggleChipColors(
                     checkedStartBackgroundColor = palette.surface,
                     uncheckedStartBackgroundColor = palette.surface

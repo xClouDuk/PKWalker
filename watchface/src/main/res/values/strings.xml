@@ -5,6 +5,7 @@
     <string name="config_theme_color">Classic Capsule</string>
     <string name="config_theme_lcd">4-Shade LCD</string>
     <string name="slot_pokemon_name">Partner Sprite</string>
+    <string name="slot_steps_name">Steps Counter</string>
     <string name="slot_watts_name">Watts Counter</string>
     <string name="slot_weather_name">Weather Badge</string>
     <string name="slot_radar_name">PK Radar Button</string>

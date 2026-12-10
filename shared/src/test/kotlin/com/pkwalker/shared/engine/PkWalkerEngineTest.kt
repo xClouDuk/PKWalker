@@ -264,8 +264,10 @@ class PkWalkerEngineTest {
             lifetimeWatts = 250L,
             totalVisitorsCaught = 4,
             totalItemsFound = 3,
+            showDailyStepsOnWatchFace = false,
             updatedAtEpochMs = 1_000L
         )
+        assertEquals(false, StrollSession().showDailyStepsOnWatchFace)
         val incomingNewer = StrollSession(
             activePokemon = partnerB,
             stepsThisStroll = 900,
@@ -274,12 +276,14 @@ class PkWalkerEngineTest {
             lifetimeWatts = 300L,
             totalVisitorsCaught = 2,
             totalItemsFound = 5,
+            showDailyStepsOnWatchFace = true,
             updatedAtEpochMs = 2_000L
         )
 
         val mergedNewer = PkWalkerEngine.mergeSyncedSession(local, incomingNewer)
         assertEquals("Eevee", mergedNewer.activePokemon?.speciesName)
         assertEquals(900, mergedNewer.stepsThisStroll)
+        assertEquals(true, mergedNewer.showDailyStepsOnWatchFace)
         assertEquals(5_000L, mergedNewer.lifetimeSteps)
         assertEquals(300L, mergedNewer.lifetimeWatts)
         assertEquals(4, mergedNewer.totalVisitorsCaught)

@@ -284,25 +284,61 @@
         </ComplicationSlot>
 
         <!-- ================================================================ -->
-        <!-- BOTTOM METRICS: TRACKED STEPS + WATTS COMPLICATION               -->
+        <!-- BOTTOM METRICS: SYNCED STEPS + WATTS COMPLICATIONS               -->
         <!-- ================================================================ -->
-        <PartText x="92" y="250" width="144" height="32" alpha="255">
-            <Variant mode="AMBIENT" target="alpha" value="0" />
-            <Text align="START" ellipsis="TRUE">
-                <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FF1B1F1B">
-                    <Template>%s STP<Parameter expression="[STEP_COUNT]" /></Template>
-                </Font>
-            </Text>
-        </PartText>
-
-        <PartText x="92" y="250" width="144" height="32" alpha="0">
-            <Variant mode="AMBIENT" target="alpha" value="255" />
-            <Text align="START" ellipsis="TRUE">
-                <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFE8F5E9">
-                    <Template>%s STP<Parameter expression="[STEP_COUNT]" /></Template>
-                </Font>
-            </Text>
-        </PartText>
+        <!-- Slot 7: Steps Counter (defaults to PKWalker Stroll/Daily Steps complication) -->
+        <ComplicationSlot
+            slotId="7"
+            name="@string/slot_steps_name"
+            x="92"
+            y="250"
+            width="144"
+            height="32"
+            supportedTypes="SHORT_TEXT"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="144" height="32" />
+            <DefaultProviderPolicy
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.StepsComplicationService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="STEP_COUNT"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="144" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FF1B1F1B">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="0" width="144" height="32" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFE8F5E9">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartText x="0" y="0" width="144" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FF1B1F1B">
+                            <Template>%s STP<Parameter expression="[STEP_COUNT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="0" width="144" height="32" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFE8F5E9">
+                            <Template>%s STP<Parameter expression="[STEP_COUNT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
 
         <!-- Slot 2: Watts Counter (y=0 inside slot for both Active and AOD so never clipped) -->
         <ComplicationSlot

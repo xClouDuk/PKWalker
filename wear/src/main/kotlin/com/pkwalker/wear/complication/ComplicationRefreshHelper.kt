@@ -8,6 +8,7 @@ object ComplicationRefreshHelper {
     fun requestAllUpdates(context: Context) {
         val services = listOf(
             PokemonSpriteComplicationService::class.java,
+            StepsComplicationService::class.java,
             WattsComplicationService::class.java,
             WeatherComplicationService::class.java,
             RadarButtonComplicationService::class.java,

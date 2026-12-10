@@ -435,6 +435,12 @@ class MainActivity : ComponentActivity() {
                                                             }
                                                         },
                                                         onTogglePhoneWalkerMode = togglePhoneWalkerMode,
+                                                        onToggleWatchFaceDailySteps = { showDaily ->
+                                                            scope.launch {
+                                                                val updated = repository.setShowDailyStepsOnWatchFace(showDaily)
+                                                                syncClient.pushPhoneSessionToWatch(updated)
+                                                            }
+                                                        },
                                                         onOpenHandheldWalker = { walkerSubMode = WalkerSubMode.HANDHELD },
                                                         onOpenCourseDrawer = { courseDrawerOpen = true },
                                                         onToggleWeather = { enabled ->

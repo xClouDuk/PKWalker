@@ -373,6 +373,25 @@ class CompanionRepository(private val context: Context) {
         return current().watchSession
     }
 
+    suspend fun setShowDailyStepsOnWatchFace(showDaily: Boolean): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val next = accumulateCompanionTime(state.watchSession, now).copy(
+                showDailyStepsOnWatchFace = showDaily,
+                updatedAtEpochMs = now
+            )
+            state.copy(
+                watchSession = next,
+                lastStatusBanner = if (showDaily) {
+                    "Watch face set to Today's Daily Steps."
+                } else {
+                    "Watch face set to PKWalker Stroll Steps (1:1)."
+                }
+            )
+        }
+        return current().watchSession
+    }
+
     suspend fun returnPhoneStroll(): StrollSession {
         val now = System.currentTimeMillis()
         update { state ->

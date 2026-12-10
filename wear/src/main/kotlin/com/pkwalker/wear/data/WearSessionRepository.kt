@@ -32,6 +32,7 @@ import com.pkwalker.wear.complication.ComplicationRefreshHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 private val Context.wearDataStore: DataStore<Preferences> by preferencesDataStore(name = "pkwalker_wear")
 
@@ -40,6 +41,8 @@ class WearSessionRepository(private val context: Context) {
     private object Keys {
         val SESSION_JSON = stringPreferencesKey("session_json")
         val LAST_DAILY_STEPS = longPreferencesKey("last_daily_steps")
+        val LAST_HW_STEP_COUNTER = longPreferencesKey("last_hw_step_counter")
+        val LAST_STEP_EPOCH_DAY = longPreferencesKey("last_step_epoch_day")
         val ACHIEVEMENTS_JSON = stringPreferencesKey("achievements_json")
     }
 
@@ -136,6 +139,101 @@ class WearSessionRepository(private val context: Context) {
         }
         ComplicationRefreshHelper.requestAllUpdates(context)
         return updatedSession ?: currentSession()
+    }
+
+    suspend fun applyHardwareStepCounterReading(sensorTotal: Long): Pair<StrollSession, Int> {
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now().toEpochDay()
+        var deltaApplied = 0
+        var resultingSession: StrollSession? = null
+
+        context.wearDataStore.edit { prefs ->
+            val current = prefs[Keys.SESSION_JSON]?.let {
+                runCatching { PkWalkerJson.decodeSession(it) }.getOrNull()
+            } ?: defaultInitialSession()
+
+            val prevDay = prefs[Keys.LAST_STEP_EPOCH_DAY]
+            val dayChanged = prevDay != null && prevDay != today
+            prefs[Keys.LAST_STEP_EPOCH_DAY] = today
+
+            val baseSession = if (dayChanged) current.copy(totalStepsToday = 0) else current
+            val prevReading = prefs[Keys.LAST_HW_STEP_COUNTER]
+            prefs[Keys.LAST_HW_STEP_COUNTER] = sensorTotal
+
+            if (prevReading == null) {
+                val timed = accumulateCompanionTime(baseSession, now)
+                if (dayChanged) {
+                    prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(timed)
+                }
+                resultingSession = timed
+                return@edit
+            }
+
+            val delta = if (sensorTotal >= prevReading) {
+                (sensorTotal - prevReading).toInt().coerceIn(0, 50_000)
+            } else {
+                // Device rebooted: hardware counter reset to 0..sensorTotal
+                sensorTotal.toInt().coerceIn(0, 50_000)
+            }
+            deltaApplied = delta
+
+            val stepped = if (delta > 0) {
+                PkWalkerEngine.applySteps(baseSession, delta, nowEpochMs = now).session
+            } else {
+                baseSession
+            }
+            val timed = accumulateCompanionTime(stepped, now)
+            val existingRecords = prefs[Keys.ACHIEVEMENTS_JSON]?.let {
+                runCatching { PkWalkerJson.decode<Map<String, AchievementProgressRecord>>(it) }.getOrNull()
+            } ?: emptyMap()
+            val eval = AchievementEngine.evaluate(existingRecords, buildMetrics(timed), now)
+            val finalSession = if (eval.newlyUnlocked.isNotEmpty()) {
+                timed.copy(lastEventText = "Award: ${eval.newlyUnlocked.first().title}!")
+            } else {
+                timed
+            }
+
+            prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(finalSession)
+            prefs[Keys.ACHIEVEMENTS_JSON] = PkWalkerJson.encode(eval.records)
+            resultingSession = finalSession
+        }
+
+        if (deltaApplied > 0) {
+            ComplicationRefreshHelper.requestAllUpdates(context)
+        }
+        return (resultingSession ?: currentSession()) to deltaApplied
+    }
+
+    suspend fun syncDailyStepFloorFromHealthServices(dailyTotal: Long) {
+        val today = LocalDate.now().toEpochDay()
+        var changed = false
+        context.wearDataStore.edit { prefs ->
+            prefs[Keys.LAST_DAILY_STEPS] = dailyTotal
+            val prevDay = prefs[Keys.LAST_STEP_EPOCH_DAY]
+            prefs[Keys.LAST_STEP_EPOCH_DAY] = today
+            val current = prefs[Keys.SESSION_JSON]?.let {
+                runCatching { PkWalkerJson.decodeSession(it) }.getOrNull()
+            } ?: defaultInitialSession()
+            val dailyFloor = dailyTotal.toInt().coerceAtLeast(0)
+            val baseToday = if (prevDay != null && prevDay != today) 0 else current.totalStepsToday
+            val updatedToday = maxOf(baseToday, dailyFloor)
+            if (updatedToday != current.totalStepsToday) {
+                val updated = current.copy(
+                    totalStepsToday = updatedToday,
+                    updatedAtEpochMs = maxOf(current.updatedAtEpochMs, System.currentTimeMillis())
+                )
+                prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(updated)
+                changed = true
+            }
+        }
+        if (changed) {
+            ComplicationRefreshHelper.requestAllUpdates(context)
+        }
+    }
+
+    suspend fun setShowDailyStepsOnWatchFace(showDaily: Boolean) {
+        val current = currentSession()
+        saveSession(current.copy(showDailyStepsOnWatchFace = showDaily), refreshComplications = true)
     }
 
     suspend fun addTestSteps(steps: Int = 100): StrollSession {

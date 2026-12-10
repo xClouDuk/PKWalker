@@ -53,6 +53,23 @@
         </service>
 
         <service
+            android:name=".complication.StepsComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_pkwalker_badge"
+            android:label="@string/comp_steps_label"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="300" />
+        </service>
+
+        <service
             android:name=".complication.WattsComplicationService"
             android:exported="true"
             android:icon="@drawable/ic_pkwalker_badge"
@@ -136,6 +153,12 @@
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="86400" />
         </service>
+
+        <!-- Persistent background Wear OS Health Services listener -->
+        <service
+            android:name=".sensors.PkWalkerPassiveStepService"
+            android:exported="true"
+            android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
 
         <!-- Wear OS Data Layer Listener -->
         <service

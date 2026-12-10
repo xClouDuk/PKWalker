@@ -54,6 +54,7 @@ fun WalkerDashboardScreen(
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
     onToggleTheme: (DisplayTheme) -> Unit,
     onTogglePhoneWalkerMode: (Boolean) -> Unit,
+    onToggleWatchFaceDailySteps: (Boolean) -> Unit,
     onOpenHandheldWalker: () -> Unit,
     onOpenCourseDrawer: () -> Unit,
     onToggleWeather: (Boolean) -> Unit,
@@ -171,6 +172,30 @@ fun WalkerDashboardScreen(
                         Switch(
                             checked = state.phoneWalkerModeEnabled,
                             onCheckedChange = onTogglePhoneWalkerMode
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Watch Face: Daily Steps", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (state.watchSession.showDailyStepsOnWatchFace) {
+                                    "ON: watch face shows Today's Daily Steps."
+                                } else {
+                                    "OFF (default): watch face shows PKWalker Stroll Steps (matches app 1:1)."
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = state.watchSession.showDailyStepsOnWatchFace,
+                            onCheckedChange = onToggleWatchFaceDailySteps
                         )
                     }
 

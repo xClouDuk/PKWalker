@@ -165,5 +165,6 @@ data class StrollSession(
     val shinyEncountered: Int = 0,
     val totalItemsFound: Int = 0,
     val totalGiftsReceived: Int = 0,
+    val showDailyStepsOnWatchFace: Boolean = false,
     val updatedAtEpochMs: Long = 0L
 )
