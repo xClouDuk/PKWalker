@@ -99,18 +99,79 @@ flowchart LR
 ## Installation (GitHub Releases)
 
 Download the APKs for your setup from the latest **GitHub Release**:
-1. `PKWalker-vX.Y.Z-phone.apk` -> Install directly on your **Android phone** (works both **standalone** with Phone Walker Mode and paired with a watch).
-2. `PKWalker-vX.Y.Z-watch-app.apk` -> Sideload to your **Wear OS 5+ watch** *(optional if using Phone Walker standalone)*.
-3. `PKWalker-vX.Y.Z-watch-face.apk` -> Sideload to your **Wear OS 5+ watch** *(optional)*.
+1. **`PKWalker-vX.Y.Z-phone.apk`** — Android Phone / Foldable app *(works standalone with Phone Walker Mode or paired with a watch)*.
+2. **`PKWalker-vX.Y.Z-watch-app.apk`** — Wear OS 5+ watch app & complication providers *(optional if using Phone Walker standalone)*.
+3. **`PKWalker-vX.Y.Z-watch-face.apk`** — Wear OS 5+ Watch Face Format v2 watch face *(optional)*.
 
-### Sideloading to the Watch via ADB
-On your watch, enable **Settings -> Developer options -> ADB debugging / Wireless debugging**, then run:
-```bash
-adb connect <watch-ip>:<port>
-adb install -r PKWalker-v1.1.0-watch-app.apk
-adb install -r PKWalker-v1.1.0-watch-face.apk
-```
-Then long-press your watch screen -> **Add watch face** -> select **PKWalker** (tap **Customize** to switch between *Classic Capsule* and *4-Shade LCD*).
+### 1. Phone Installation (No PC / ADB Needed)
+1. Download `PKWalker-v1.1.0-phone.apk` directly on your Android phone.
+2. Tap the downloaded `.apk` file to install it (Android will ask once to allow *"Install unknown apps"* for your browser or Files app).
+3. If you don't own a Wear OS smartwatch, open PKWalker -> **Walker** tab -> toggle **Phone Walker Mode (Standalone)** ON and you're ready to go!
+
+### 2. Watch Installation (Galaxy Watch 7, Pixel Watch 3 & Other Wear OS 5+ Watches)
+Wear OS doesn't include a built-in `.apk` installer, so the two watch APKs need to be sent over Wi-Fi using **Wireless debugging**. You can do this either **straight from your Android phone (no PC needed)** or from a computer.
+
+#### Step A: Unlock Developer Options on Your Watch (One-Time)
+Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network**:
+- **Samsung Galaxy Watch (e.g., Galaxy Watch 7):**
+  1. Open **Settings -> About watch -> Software information**.
+  2. Tap **Software version** **7 times** until *"Developer mode turned on"* appears.
+  3. Press Back twice to the main **Settings** list and scroll to the bottom for **Developer options**.
+- **Google Pixel Watch:**
+  1. Open **Settings -> System -> About -> Versions**.
+  2. Tap **Build number** **7 times** until you become a developer.
+  3. Open **Settings -> Developer options**.
+
+#### Step B: Turn On Wireless Debugging
+1. Open **Settings -> Developer options** on your watch.
+2. Turn **ADB debugging** **ON**.
+3. Tap **Wireless debugging** and turn it **ON** (choose *"Always allow on this network"* if prompted).
+4. **Keep the Wireless debugging screen open** on your watch so it stays awake during installation.
+
+#### Step C: Install Both Watch APKs (Choose Option 1 or Option 2)
+
+<details open>
+<summary><strong>Option 1 (Easiest): Install Straight From Your Android Phone — No PC Required</strong></summary>
+
+1. Download `PKWalker-v1.1.0-watch-app.apk` and `PKWalker-v1.1.0-watch-face.apk` onto your phone.
+2. Install **[Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2)** (free on Google Play) on your phone.
+3. On your watch's **Wireless debugging** screen, tap **Pair new device** — it will show an **IP address & port** (for example `192.168.1.42:41234`) and a **6-digit pairing code**.
+4. Open **Wear Installer 2** on your phone -> tap **Settings / Pair** and enter that IP address, port, and 6-digit code *(one-time setup)*.
+5. Open the **Custom APK** tab in **Wear Installer 2**, pick `PKWalker-v1.1.0-watch-app.apk`, and tap **Install**.
+6. Repeat for `PKWalker-v1.1.0-watch-face.apk`.
+
+</details>
+
+<details>
+<summary><strong>Option 2: Install From a Windows or Mac Computer (ADB)</strong></summary>
+
+1. Download Google's free **[Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)** zip and unzip it into a folder.
+2. Copy `PKWalker-v1.1.0-watch-app.apk` and `PKWalker-v1.1.0-watch-face.apk` into that unzipped `platform-tools` folder.
+3. Open **PowerShell / Command Prompt** (Windows) or **Terminal** (Mac) inside that folder.
+4. **One-time pairing:** On your watch's **Wireless debugging** screen, tap **Pair new device**, then run using the pairing IP & port shown on the watch:
+   ```bash
+   adb pair 192.168.1.42:41234
+   ```
+   Enter the **6-digit code** displayed on the watch and press Enter.
+5. **Connect:** Go back one screen on your watch to the main **Wireless debugging** page. Notice the **port number shown here is different** from the pairing port (for example `192.168.1.42:38511`). Run:
+   ```bash
+   adb connect 192.168.1.42:38511
+   ```
+6. **Install both APKs:**
+   ```bash
+   adb install -r PKWalker-v1.1.0-watch-app.apk
+   adb install -r PKWalker-v1.1.0-watch-face.apk
+   ```
+   *(On Windows PowerShell, prefix with `.\adb` if `adb` is not in your system PATH.)*
+
+</details>
+
+#### Step D: Finish Watch Setup
+1. Turn **Wireless debugging** back **OFF** under **Settings -> Developer options** (to save watch battery).
+2. **Select the Watch Face:** Long-press your current watch face -> swipe right -> tap **Add watch face** -> scroll to **Downloaded** -> select **PKWalker** *(tap **Customize** anytime to switch between Classic Capsule and 4-Shade LCD)*.
+3. **Allow Step Counting:** Open **PKWalker** once from your watch's app drawer and tap **Allow** when asked for Physical activity / Sensors.
+
+> **Upgrading from v1.0.0?** Install the `v1.1.0` APKs right over your existing installs (`-r`) without uninstalling — your Box companions, items, PKPark residents, and Awards are preserved.
 
 ---
 
