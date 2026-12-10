@@ -250,4 +250,47 @@ class PkWalkerEngineTest {
         assertTrue(ready.battle.wildPokemon.isShiny)
         assertTrue(ready.battle.message.contains("Sparkling"))
     }
+
+    @Test
+    fun `mergeSyncedSession picks newer active stroll state while preserving monotonic lifetime stats`() {
+        val partnerA = NationalDexCatalog.createPokemon(dexNumber = 25, level = 12)
+        val partnerB = NationalDexCatalog.createPokemon(dexNumber = 133, level = 8)
+
+        val local = StrollSession(
+            activePokemon = partnerA,
+            stepsThisStroll = 400,
+            watts = 20,
+            lifetimeSteps = 5_000L,
+            lifetimeWatts = 250L,
+            totalVisitorsCaught = 4,
+            totalItemsFound = 3,
+            updatedAtEpochMs = 1_000L
+        )
+        val incomingNewer = StrollSession(
+            activePokemon = partnerB,
+            stepsThisStroll = 900,
+            watts = 45,
+            lifetimeSteps = 4_200L,
+            lifetimeWatts = 300L,
+            totalVisitorsCaught = 2,
+            totalItemsFound = 5,
+            updatedAtEpochMs = 2_000L
+        )
+
+        val mergedNewer = PkWalkerEngine.mergeSyncedSession(local, incomingNewer)
+        assertEquals("Eevee", mergedNewer.activePokemon?.speciesName)
+        assertEquals(900, mergedNewer.stepsThisStroll)
+        assertEquals(5_000L, mergedNewer.lifetimeSteps)
+        assertEquals(300L, mergedNewer.lifetimeWatts)
+        assertEquals(4, mergedNewer.totalVisitorsCaught)
+        assertEquals(5, mergedNewer.totalItemsFound)
+        assertEquals(2_000L, mergedNewer.updatedAtEpochMs)
+
+        val staleIncoming = incomingNewer.copy(updatedAtEpochMs = 500L, stepsThisStroll = 100, lifetimeSteps = 8_000L)
+        val mergedStale = PkWalkerEngine.mergeSyncedSession(local, staleIncoming)
+        assertEquals("Pikachu", mergedStale.activePokemon?.speciesName)
+        assertEquals(400, mergedStale.stepsThisStroll)
+        assertEquals(8_000L, mergedStale.lifetimeSteps)
+        assertEquals(1_000L, mergedStale.updatedAtEpochMs)
+    }
 }

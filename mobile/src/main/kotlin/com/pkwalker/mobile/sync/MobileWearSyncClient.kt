@@ -5,6 +5,7 @@ import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.StrollSession
 import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.PkWalkerJson
 import com.pkwalker.shared.sync.SendPokemonCommand
@@ -80,6 +81,23 @@ class MobileWearSyncClient(private val context: Context) {
                     WearSyncContract.PATH_UNLOCK_ALL_COURSES,
                     enabled.toString().encodeToByteArray()
                 ).await()
+            }
+        }
+    }
+
+    suspend fun pushPhoneSessionToWatch(session: StrollSession) {
+        val json = PkWalkerJson.encodeSession(session)
+        val req = PutDataMapRequest.create(WearSyncContract.PATH_PHONE_SESSION_SYNC).apply {
+            dataMap.putString(WearSyncContract.KEY_PAYLOAD_JSON, json)
+            dataMap.putLong(WearSyncContract.KEY_TIMESTAMP, System.currentTimeMillis())
+        }.asPutDataRequest().setUrgent()
+        runCatching { dataClient.putDataItem(req).await() }
+
+        runCatching {
+            val nodes = nodeClient.connectedNodes.await()
+            val bytes = json.encodeToByteArray()
+            nodes.forEach { node ->
+                messageClient.sendMessage(node.id, WearSyncContract.PATH_PHONE_SESSION_SYNC, bytes).await()
             }
         }
     }

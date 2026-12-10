@@ -6,11 +6,13 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +36,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,15 +55,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.pkwalker.mobile.data.AppColorSchemeMode
 import com.pkwalker.mobile.data.CompanionRepository
 import com.pkwalker.mobile.data.CompanionState
+import com.pkwalker.mobile.sensors.PhoneStepTracker
 import com.pkwalker.mobile.sync.MobileWearSyncClient
 import com.pkwalker.mobile.transfer.ConsoleFtpTransferBackend
 import com.pkwalker.mobile.transfer.PkForgeInteropManager
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
 import com.pkwalker.mobile.transfer.SysBotBaseClient
 import com.pkwalker.mobile.weather.OpenMeteoWeatherService
+import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.engine.DowsingStartResult
+import com.pkwalker.shared.engine.DowsingState
+import com.pkwalker.shared.engine.PkWalkerEngine
+import com.pkwalker.shared.engine.PokeRadarBattleState
+import com.pkwalker.shared.engine.RadarStartResult
+import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.SendPokemonCommand
@@ -75,16 +88,36 @@ private enum class MobileTab(val label: String, val icon: ImageVector, val showI
     SETTINGS("Settings", Icons.Filled.Settings, showInBottomBar = false)
 }
 
+private enum class WalkerSubMode(val label: String) {
+    OVERVIEW("Overview"),
+    HANDHELD("Handheld Walker")
+}
+
 class MainActivity : ComponentActivity() {
 
     private lateinit var repository: CompanionRepository
     private lateinit var syncClient: MobileWearSyncClient
     private lateinit var pkForgeInterop: PkForgeInteropManager
     private lateinit var weatherService: OpenMeteoWeatherService
+    private lateinit var phoneStepTracker: PhoneStepTracker
 
     private var pendingExportPokemon: WalkerPokemon? = null
     private var pendingExportBox: List<WalkerPokemon> = emptyList()
     private val resumeTick = mutableIntStateOf(0)
+
+    private val activityRecognitionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            phoneStepTracker.start()
+        } else {
+            lifecycleScope.launch {
+                repository.update {
+                    it.copy(lastStatusBanner = "Physical activity permission denied — minigames still work without auto step counting.")
+                }
+            }
+        }
+    }
 
     private val importFileLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -170,6 +203,7 @@ class MainActivity : ComponentActivity() {
         syncClient = MobileWearSyncClient(applicationContext)
         pkForgeInterop = PkForgeInteropManager(applicationContext)
         weatherService = OpenMeteoWeatherService(applicationContext)
+        phoneStepTracker = PhoneStepTracker(applicationContext, repository, syncClient)
 
         handleIncomingIntent(intent)
 
@@ -177,11 +211,22 @@ class MainActivity : ComponentActivity() {
             val state by repository.stateFlow.collectAsState(initial = CompanionState())
             val scope = rememberCoroutineScope()
             var activeTab by remember { mutableStateOf(MobileTab.WALKER) }
+            var walkerSubMode by remember { mutableStateOf(WalkerSubMode.OVERVIEW) }
+            var radarBattle by remember { mutableStateOf<PokeRadarBattleState?>(null) }
+            var dowsingState by remember { mutableStateOf<DowsingState?>(null) }
             var connectedWatches by remember { mutableStateOf<List<String>>(emptyList()) }
             var remoteEntries by remember { mutableStateOf<List<RemoteEntryInfo>>(emptyList()) }
             var ftpBusy by remember { mutableStateOf(false) }
             var courseDrawerOpen by remember { mutableStateOf(false) }
             val currentResumeTick by resumeTick
+
+            LaunchedEffect(state.phoneWalkerModeEnabled, currentResumeTick) {
+                if (state.phoneWalkerModeEnabled && phoneStepTracker.hasActivityPermission()) {
+                    phoneStepTracker.start()
+                } else {
+                    phoneStepTracker.stop()
+                }
+            }
 
             // Automatically detect paired/connected Wear OS watches on startup and resume
             LaunchedEffect(currentResumeTick) {
@@ -198,10 +243,25 @@ class MainActivity : ComponentActivity() {
                 } else {
                     repository.update {
                         if (it.lastStatusBanner == "Checking watch connection...") {
-                            it.copy(lastStatusBanner = "No watch detected yet. Tap Check if watch is waking.")
+                            it.copy(lastStatusBanner = "Standalone Phone Mode ready (no watch connected).")
                         } else {
                             it
                         }
+                    }
+                }
+            }
+
+            val togglePhoneWalkerMode: (Boolean) -> Unit = { enabled ->
+                scope.launch {
+                    repository.setPhoneWalkerMode(enabled)
+                    if (enabled) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !phoneStepTracker.hasActivityPermission()) {
+                            activityRecognitionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                        } else {
+                            phoneStepTracker.start()
+                        }
+                    } else {
+                        phoneStepTracker.stop()
                     }
                 }
             }
@@ -277,83 +337,211 @@ class MainActivity : ComponentActivity() {
 
                                 Box(modifier = Modifier.weight(1f)) {
                                     when (activeTab) {
-                                        MobileTab.WALKER -> WalkerDashboardScreen(
-                                            state = state,
-                                            connectedWatches = connectedWatches,
-                                            onChangeColorScheme = { mode ->
-                                                scope.launch {
-                                                    repository.update {
-                                                        it.copy(
-                                                            appColorSchemeMode = mode,
-                                                            lastStatusBanner = "App theme -> ${mode.label}"
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            onToggleTheme = { theme ->
-                                                scope.launch {
-                                                    repository.update {
-                                                        it.copy(theme = theme, lastStatusBanner = "Watch theme -> $theme")
-                                                    }
-                                                    syncClient.syncTheme(theme)
-                                                }
-                                            },
-                                            onOpenCourseDrawer = { courseDrawerOpen = true },
-                                            onToggleWeather = { enabled ->
-                                                scope.launch {
-                                                    if (!enabled) {
-                                                        val off = WeatherState(enabled = false)
-                                                        repository.update {
-                                                            it.copy(weather = off, lastStatusBanner = "Weather sync turned OFF.")
+                                        MobileTab.WALKER -> Column(modifier = Modifier.fillMaxSize()) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                            ) {
+                                                WalkerSubMode.entries.forEach { mode ->
+                                                    val selected = walkerSubMode == mode
+                                                    if (selected) {
+                                                        Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                                                            Text(mode.label, maxLines = 1)
                                                         }
-                                                        syncClient.syncWeather(off)
                                                     } else {
-                                                        val granted = ContextCompat.checkSelfPermission(
-                                                            this@MainActivity,
-                                                            Manifest.permission.ACCESS_COARSE_LOCATION
-                                                        ) == PackageManager.PERMISSION_GRANTED
-                                                        if (granted) {
-                                                            refreshWeatherAndSync()
-                                                        } else {
-                                                            locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                                        OutlinedButton(
+                                                            onClick = { walkerSubMode = mode },
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Text(mode.label, maxLines = 1)
                                                         }
                                                     }
-                                                }
-                                            },
-                                            onRefreshWeather = {
-                                                scope.launch { refreshWeatherAndSync() }
-                                            },
-                                            onRefreshWatchNodes = {
-                                                scope.launch {
-                                                    connectedWatches = syncClient.getConnectedWatchNames()
                                                 }
                                             }
-                                        )
+
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                when (walkerSubMode) {
+                                                    WalkerSubMode.OVERVIEW -> WalkerDashboardScreen(
+                                                        state = state,
+                                                        connectedWatches = connectedWatches,
+                                                        onChangeColorScheme = { mode ->
+                                                            scope.launch {
+                                                                repository.update {
+                                                                    it.copy(
+                                                                        appColorSchemeMode = mode,
+                                                                        lastStatusBanner = "App theme -> ${mode.label}"
+                                                                    )
+                                                                }
+                                                            }
+                                                        },
+                                                        onToggleTheme = { theme ->
+                                                            scope.launch {
+                                                                val now = System.currentTimeMillis()
+                                                                repository.update {
+                                                                    it.copy(
+                                                                        theme = theme,
+                                                                        watchSession = it.watchSession.copy(
+                                                                            theme = theme,
+                                                                            updatedAtEpochMs = now
+                                                                        ),
+                                                                        lastStatusBanner = "Watch theme -> $theme"
+                                                                    )
+                                                                }
+                                                                syncClient.syncTheme(theme)
+                                                            }
+                                                        },
+                                                        onTogglePhoneWalkerMode = togglePhoneWalkerMode,
+                                                        onOpenHandheldWalker = { walkerSubMode = WalkerSubMode.HANDHELD },
+                                                        onOpenCourseDrawer = { courseDrawerOpen = true },
+                                                        onToggleWeather = { enabled ->
+                                                            scope.launch {
+                                                                if (!enabled) {
+                                                                    val off = WeatherState(enabled = false)
+                                                                    val now = System.currentTimeMillis()
+                                                                    repository.update {
+                                                                        it.copy(
+                                                                            weather = off,
+                                                                            watchSession = it.watchSession.copy(
+                                                                                weather = off,
+                                                                                updatedAtEpochMs = now
+                                                                            ),
+                                                                            lastStatusBanner = "Weather sync turned OFF."
+                                                                        )
+                                                                    }
+                                                                    syncClient.syncWeather(off)
+                                                                } else {
+                                                                    val granted = ContextCompat.checkSelfPermission(
+                                                                        this@MainActivity,
+                                                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                                                    ) == PackageManager.PERMISSION_GRANTED
+                                                                    if (granted) {
+                                                                        refreshWeatherAndSync()
+                                                                    } else {
+                                                                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        onRefreshWeather = {
+                                                            scope.launch { refreshWeatherAndSync() }
+                                                        },
+                                                        onRefreshWatchNodes = {
+                                                            scope.launch {
+                                                                connectedWatches = syncClient.getConnectedWatchNames()
+                                                            }
+                                                        }
+                                                    )
+
+                                                    WalkerSubMode.HANDHELD -> PhoneWalkerScreen(
+                                                        state = state,
+                                                        connectedWatches = connectedWatches,
+                                                        hasHardwareStepCounter = phoneStepTracker.hasHardwareStepCounter,
+                                                        radarBattle = radarBattle,
+                                                        dowsingState = dowsingState,
+                                                        onTogglePhoneWalkerMode = togglePhoneWalkerMode,
+                                                        onOpenCourseDrawer = { courseDrawerOpen = true },
+                                                        onCheckGift = {
+                                                            scope.launch {
+                                                                val res = repository.checkPhoneWakeGift()
+                                                                syncClient.pushPhoneSessionToWatch(res.session)
+                                                            }
+                                                        },
+                                                        onStartRadar = {
+                                                            scope.launch {
+                                                                when (val res = repository.startPhoneRadar()) {
+                                                                    is RadarStartResult.Ready -> {
+                                                                        radarBattle = res.battle
+                                                                        syncClient.pushPhoneSessionToWatch(res.updatedSession)
+                                                                    }
+                                                                    is RadarStartResult.Unavailable -> {
+                                                                        repository.update { it.copy(lastStatusBanner = res.reason) }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        onRadarAction = { action ->
+                                                            val current = radarBattle ?: return@PhoneWalkerScreen
+                                                            radarBattle = PkWalkerEngine.stepRadarBattle(current, action)
+                                                        },
+                                                        onFinishRadar = {
+                                                            val finished = radarBattle ?: return@PhoneWalkerScreen
+                                                            radarBattle = null
+                                                            scope.launch {
+                                                                val updated = repository.resolvePhoneRadarCapture(finished)
+                                                                syncClient.pushPhoneSessionToWatch(updated)
+                                                            }
+                                                        },
+                                                        onStartDowsing = {
+                                                            scope.launch {
+                                                                when (val res = repository.startPhoneDowsing()) {
+                                                                    is DowsingStartResult.Ready -> {
+                                                                        dowsingState = res.state
+                                                                        syncClient.pushPhoneSessionToWatch(res.updatedSession)
+                                                                    }
+                                                                    is DowsingStartResult.Unavailable -> {
+                                                                        repository.update { it.copy(lastStatusBanner = res.reason) }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        onPickDowsingPatch = { idx ->
+                                                            val current = dowsingState ?: return@PhoneWalkerScreen
+                                                            dowsingState = PkWalkerEngine.probeDowsingPatch(current, idx)
+                                                        },
+                                                        onFinishDowsing = {
+                                                            val finished = dowsingState ?: return@PhoneWalkerScreen
+                                                            dowsingState = null
+                                                            scope.launch {
+                                                                val updated = repository.finishPhoneDowsing(finished)
+                                                                syncClient.pushPhoneSessionToWatch(updated)
+                                                            }
+                                                        },
+                                                        onToggleUncappedXp = { enabled ->
+                                                            scope.launch {
+                                                                val updated = repository.togglePhoneUncappedXp(enabled)
+                                                                syncClient.pushPhoneSessionToWatch(updated)
+                                                            }
+                                                        },
+                                                        onReturnStroll = {
+                                                            scope.launch {
+                                                                val updated = repository.returnPhoneStroll()
+                                                                syncClient.pushPhoneSessionToWatch(updated)
+                                                            }
+                                                        },
+                                                        onGoToBox = { activeTab = MobileTab.BOX }
+                                                    )
+                                                }
+                                            }
+                                        }
 
                                         MobileTab.BOX -> PokemonBoxScreen(
                                             state = state,
+                                            hasConnectedWatch = connectedWatches.isNotEmpty(),
                                             onSendToWatch = { mon ->
                                                 scope.launch {
-                                                    val cmd = SendPokemonCommand(
-                                                        pokemon = mon,
-                                                        courseId = state.selectedCourseId,
-                                                        theme = state.theme,
-                                                        weather = state.weather,
-                                                        unlockAllCourses = state.unlockAllCourses
-                                                    )
-                                                    val res = syncClient.sendPokemonToWatch(cmd)
-                                                    res.onSuccess { count ->
-                                                        repository.update {
-                                                            it.copy(
-                                                                watchSession = it.watchSession.copy(activePokemon = mon),
-                                                                lastStatusBanner = "Sent ${mon.nickname} to $count Wear OS device(s)!"
-                                                            )
-                                                        }
-                                                        repository.recordTransferEvent(listOf(mon))
-                                                    }.onFailure { err ->
-                                                        repository.update {
-                                                            it.copy(lastStatusBanner = "Watch send failed: ${err.message}")
-                                                        }
+                                                    val hasWatch = connectedWatches.isNotEmpty()
+                                                    val banner = if (hasWatch) {
+                                                        "Sent ${mon.nickname} to watch & phone walker!"
+                                                    } else {
+                                                        "${mon.nickname} started a stroll in Phone Walker!"
+                                                    }
+                                                    val session = repository.startLocalStroll(mon, banner)
+                                                    repository.recordTransferEvent(listOf(mon))
+                                                    if (hasWatch) {
+                                                        val cmd = SendPokemonCommand(
+                                                            pokemon = mon,
+                                                            courseId = state.selectedCourseId,
+                                                            theme = state.theme,
+                                                            weather = state.weather,
+                                                            unlockAllCourses = state.unlockAllCourses
+                                                        )
+                                                        syncClient.sendPokemonToWatch(cmd)
+                                                        syncClient.pushPhoneSessionToWatch(session)
+                                                    } else {
+                                                        activeTab = MobileTab.WALKER
+                                                        walkerSubMode = WalkerSubMode.HANDHELD
                                                     }
                                                 }
                                             },
@@ -387,26 +575,24 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onSendToWatch = { mon ->
                                                 scope.launch {
-                                                    val cmd = SendPokemonCommand(
-                                                        pokemon = mon,
-                                                        courseId = state.selectedCourseId,
-                                                        theme = state.theme,
-                                                        weather = state.weather,
-                                                        unlockAllCourses = state.unlockAllCourses
-                                                    )
-                                                    val res = syncClient.sendPokemonToWatch(cmd)
-                                                    res.onSuccess { count ->
-                                                        repository.update {
-                                                            it.copy(
-                                                                watchSession = it.watchSession.copy(activePokemon = mon),
-                                                                lastStatusBanner = "Sent ${mon.nickname} from PKPark to $count watch(es)!"
-                                                            )
-                                                        }
-                                                        repository.recordTransferEvent(listOf(mon))
-                                                    }.onFailure { err ->
-                                                        repository.update {
-                                                            it.copy(lastStatusBanner = "Watch send failed: ${err.message}")
-                                                        }
+                                                    val hasWatch = connectedWatches.isNotEmpty()
+                                                    val banner = if (hasWatch) {
+                                                        "Sent ${mon.nickname} from PKPark to watch & phone walker!"
+                                                    } else {
+                                                        "${mon.nickname} moved from PKPark into Phone Walker!"
+                                                    }
+                                                    val session = repository.startLocalStroll(mon, banner)
+                                                    repository.recordTransferEvent(listOf(mon))
+                                                    if (hasWatch) {
+                                                        val cmd = SendPokemonCommand(
+                                                            pokemon = mon,
+                                                            courseId = state.selectedCourseId,
+                                                            theme = state.theme,
+                                                            weather = state.weather,
+                                                            unlockAllCourses = state.unlockAllCourses
+                                                        )
+                                                        syncClient.sendPokemonToWatch(cmd)
+                                                        syncClient.pushPhoneSessionToWatch(session)
                                                     }
                                                 }
                                             },
@@ -540,9 +726,14 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onToggleUnlockAllCourses = { enabled ->
                                                 scope.launch {
+                                                    val now = System.currentTimeMillis()
                                                     repository.update {
                                                         it.copy(
                                                             unlockAllCourses = enabled,
+                                                            watchSession = it.watchSession.copy(
+                                                                unlockAllCourses = enabled,
+                                                                updatedAtEpochMs = now
+                                                            ),
                                                             lastStatusBanner = if (enabled) "All 32 routes unlocked!" else "Standard route unlocks active."
                                                         )
                                                     }
@@ -571,9 +762,17 @@ class MainActivity : ComponentActivity() {
                         unlockAllCourses = state.unlockAllCourses,
                         onSelectCourse = { courseId ->
                             scope.launch {
-                                val course = com.pkwalker.shared.catalog.CourseCatalog.findById(courseId)
+                                val course = CourseCatalog.findById(courseId)
+                                val now = System.currentTimeMillis()
                                 repository.update {
-                                    it.copy(selectedCourseId = courseId, lastStatusBanner = "Route -> ${course.name}")
+                                    it.copy(
+                                        selectedCourseId = courseId,
+                                        watchSession = it.watchSession.copy(
+                                            courseId = courseId,
+                                            updatedAtEpochMs = now
+                                        ),
+                                        lastStatusBanner = "Route -> ${course.name}"
+                                    )
                                 }
                                 syncClient.syncCourse(courseId)
                             }
@@ -588,6 +787,24 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
+        lifecycleScope.launch {
+            runCatching {
+                val current = repository.current()
+                if (current.phoneWalkerModeEnabled && current.watchSession.activePokemon != null) {
+                    val gift = repository.checkPhoneWakeGift()
+                    if (gift !is WakeGiftResult.Cooldown && gift !is WakeGiftResult.NoEvent) {
+                        syncClient.pushPhoneSessionToWatch(gift.session)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::phoneStepTracker.isInitialized) {
+            phoneStepTracker.stop()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -638,9 +855,14 @@ class MainActivity : ComponentActivity() {
     private suspend fun refreshWeatherAndSync() {
         weatherService.fetchCurrentWeather()
             .onSuccess { weather ->
+                val now = System.currentTimeMillis()
                 repository.update {
                     it.copy(
                         weather = weather,
+                        watchSession = it.watchSession.copy(
+                            weather = weather,
+                            updatedAtEpochMs = now
+                        ),
                         lastStatusBanner = "Weather synced: ${weather.condition.label} (${weather.temperatureC}\u00B0C)"
                     )
                 }

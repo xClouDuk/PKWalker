@@ -33,11 +33,13 @@ object ParkSpriteRenderer {
         context: Context,
         pokemon: WalkerPokemon,
         animationFrame: Int = 0,
-        outputSizePx: Int = 64
+        outputSizePx: Int = 64,
+        lcdMonochrome: Boolean = false
     ): Bitmap {
         val custom = findCustomSprite(context, pokemon.speciesId, pokemon.isShiny)
-        val base = custom?.let { BitmapFactory.decodeFile(it.absolutePath) }
+        val baseRaw = custom?.let { BitmapFactory.decodeFile(it.absolutePath) }
             ?: generateProceduralSprite(pokemon, animationFrame % 2)
+        val base = if (lcdMonochrome) toLcdMonochrome(baseRaw) else baseRaw
 
         val out = Bitmap.createBitmap(outputSizePx, outputSizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -47,6 +49,30 @@ object ParkSpriteRenderer {
         }
         val hop = if (custom != null && (animationFrame % 2 == 1)) -(outputSizePx * 0.06f).toInt() else 0
         canvas.drawBitmap(base, null, Rect(0, hop, outputSizePx, outputSizePx + hop), paint)
+        return out
+    }
+
+    private fun toLcdMonochrome(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            if (Color.alpha(c) < 40) {
+                pixels[i] = Color.TRANSPARENT
+                continue
+            }
+            val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)).toInt()
+            pixels[i] = when {
+                lum < 75 -> Color.rgb(15, 56, 15)
+                lum < 145 -> Color.rgb(48, 98, 48)
+                lum < 210 -> Color.rgb(139, 172, 15)
+                else -> Color.rgb(212, 232, 160)
+            }
+        }
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
         return out
     }
 

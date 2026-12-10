@@ -52,7 +52,8 @@
 - **Hourly Wake Gift & Bored System:** On wake/open (once every 60 minutes, 40% trigger chance), partners gift items from index `0..8` of the active route's 10-item table based on hourly steps (`>= 500`), award `+50W` if holding 3 items, share friendship-scaled Watts (`10W–50W`), or give a bored comment after an hour with `< 50` steps.
 - **Real-World Weather Sync (OFF by default):** Opt-in coarse-location sync via [Open-Meteo](https://open-meteo.com/) (no API key required) displays live weather (`°C`) on the watch and energizes matching partner types.
 
-### Phone Companion Hub (`:mobile`)
+### Phone Companion Hub & Standalone Walker (`:mobile`)
+- **Standalone Phone Walker Mode (No Watch Required):** Enable **Phone Walker Mode** in the **Walker** tab to track daily steps directly via your phone's hardware step counter (`TYPE_STEP_COUNTER`) and use the full in-app **Handheld PKWalker** (PK Radar, Dowsing, Wake Gifts, Routes, and Return Stroll). Every action syncs bidirectionally whenever a Wear OS watch is connected.
 - **Adaptive Dark-First UI:** Dark mode by default with Light and System Auto toggles; bottom `NavigationBar` when folded and `NavigationRail` + split panes when unfolded.
 - **32 Scenic Routes (Gen 1–9):** Includes all **8 Pre-National** routes, **12 Post-National** routes, **7 Special** routes, and **5 dedicated Gen 5–9 regional routes** (*Unova Meadow*, *Kalos Promenade*, *Alola Coral Shore*, *Galar Wild Area*, *Paldea Crater*) inside a slide-in visual route drawer with custom biome artwork.
 - **PKPark:** Display up to **30** Box companions in 4 selectable pixel-art habitats (*Sunlit Commons*, *Lakeside Pond*, *Autumn Woods*, *Starlit Clearing*) with wandering 2-frame sprites, thought bubbles, and an interactive **Field Journal**.
@@ -97,17 +98,17 @@ flowchart LR
 
 ## Installation (GitHub Releases)
 
-Download the three APKs from the latest **GitHub Release**:
-1. `PKWalker-vX.Y.Z-phone.apk` -> Install on your **Android phone**.
-2. `PKWalker-vX.Y.Z-watch-app.apk` -> Sideload to your **Wear OS 5+ watch**.
-3. `PKWalker-vX.Y.Z-watch-face.apk` -> Sideload to your **Wear OS 5+ watch**.
+Download the APKs for your setup from the latest **GitHub Release**:
+1. `PKWalker-vX.Y.Z-phone.apk` -> Install directly on your **Android phone** (works both **standalone** with Phone Walker Mode and paired with a watch).
+2. `PKWalker-vX.Y.Z-watch-app.apk` -> Sideload to your **Wear OS 5+ watch** *(optional if using Phone Walker standalone)*.
+3. `PKWalker-vX.Y.Z-watch-face.apk` -> Sideload to your **Wear OS 5+ watch** *(optional)*.
 
 ### Sideloading to the Watch via ADB
 On your watch, enable **Settings -> Developer options -> ADB debugging / Wireless debugging**, then run:
 ```bash
 adb connect <watch-ip>:<port>
-adb install -r PKWalker-v1.0.0-watch-app.apk
-adb install -r PKWalker-v1.0.0-watch-face.apk
+adb install -r PKWalker-v1.1.0-watch-app.apk
+adb install -r PKWalker-v1.1.0-watch-face.apk
 ```
 Then long-press your watch screen -> **Add watch face** -> select **PKWalker** (tap **Customize** to switch between *Classic Capsule* and *4-Shade LCD*).
 

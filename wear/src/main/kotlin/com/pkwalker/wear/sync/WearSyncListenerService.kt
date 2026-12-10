@@ -47,6 +47,10 @@ class WearSyncListenerService : WearableListenerService() {
                 WearSyncContract.PATH_UNLOCK_ALL_COURSES -> {
                     repo.setUnlockAllCourses(raw.toBoolean())
                 }
+                WearSyncContract.PATH_PHONE_SESSION_SYNC -> {
+                    val session = runCatching { PkWalkerJson.decodeSession(raw) }.getOrNull()
+                    if (session != null) repo.acceptPhoneSessionSync(session)
+                }
             }
         }
     }
@@ -70,6 +74,11 @@ class WearSyncListenerService : WearableListenerService() {
                     val name = map.getString(WearSyncContract.KEY_THEME_NAME) ?: return@forEach
                     val theme = runCatching { DisplayTheme.valueOf(name) }.getOrNull() ?: return@forEach
                     scope.launch { repo.setTheme(theme) }
+                }
+                WearSyncContract.PATH_PHONE_SESSION_SYNC -> {
+                    val json = map.getString(WearSyncContract.KEY_PAYLOAD_JSON) ?: return@forEach
+                    val session = runCatching { PkWalkerJson.decodeSession(json) }.getOrNull() ?: return@forEach
+                    scope.launch { repo.acceptPhoneSessionSync(session) }
                 }
                 WearSyncContract.PATH_SPRITE_ASSET -> {
                     val dexId = map.getInt(WearSyncContract.KEY_SPRITE_DEX_ID, -1)

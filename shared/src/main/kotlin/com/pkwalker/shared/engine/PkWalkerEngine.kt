@@ -591,6 +591,27 @@ object PkWalkerEngine {
         return types.any { it in favoredTypes }
     }
 
+    /**
+     * Merges a local and incoming synced [StrollSession] without ping-pong loops.
+     * Active stroll state comes from whichever snapshot has the newer timestamp,
+     * while lifetime and discovery counters remain monotonically non-decreasing.
+     */
+    fun mergeSyncedSession(local: StrollSession, incoming: StrollSession): StrollSession {
+        val base = if (incoming.updatedAtEpochMs >= local.updatedAtEpochMs) incoming else local
+        return base.copy(
+            lifetimeSteps = maxOf(local.lifetimeSteps, incoming.lifetimeSteps),
+            lifetimeWatts = maxOf(local.lifetimeWatts, incoming.lifetimeWatts),
+            totalCompanionSeconds = maxOf(local.totalCompanionSeconds, incoming.totalCompanionSeconds),
+            totalVisitorsCaught = maxOf(local.totalVisitorsCaught, incoming.totalVisitorsCaught),
+            rareVisitorsCaught = maxOf(local.rareVisitorsCaught, incoming.rareVisitorsCaught),
+            legendaryEncountered = maxOf(local.legendaryEncountered, incoming.legendaryEncountered),
+            shinyEncountered = maxOf(local.shinyEncountered, incoming.shinyEncountered),
+            totalItemsFound = maxOf(local.totalItemsFound, incoming.totalItemsFound),
+            totalGiftsReceived = maxOf(local.totalGiftsReceived, incoming.totalGiftsReceived),
+            updatedAtEpochMs = maxOf(local.updatedAtEpochMs, incoming.updatedAtEpochMs)
+        )
+    }
+
     private fun computePendingLevelUps(
         partner: WalkerPokemon,
         xpEarnedThisStroll: Long,

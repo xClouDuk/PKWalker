@@ -53,6 +53,8 @@ fun WalkerDashboardScreen(
     connectedWatches: List<String>,
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
     onToggleTheme: (DisplayTheme) -> Unit,
+    onTogglePhoneWalkerMode: (Boolean) -> Unit,
+    onOpenHandheldWalker: () -> Unit,
     onOpenCourseDrawer: () -> Unit,
     onToggleWeather: (Boolean) -> Unit,
     onRefreshWeather: () -> Unit,
@@ -82,9 +84,19 @@ fun WalkerDashboardScreen(
             ) {
                 val fg = if (lcdMode) Color(0xFF0F380F) else Color(0xFFF5F7FA)
                 val sub = if (lcdMode) Color(0xFF306230) else Color(0xFFB0BEC5)
+                val statusHeader = when {
+                    state.phoneWalkerModeEnabled && connectedWatches.isNotEmpty() ->
+                        "PHONE + WATCH • SYNCED"
+                    state.phoneWalkerModeEnabled ->
+                        "PHONE WALKER • STANDALONE"
+                    connectedWatches.isNotEmpty() ->
+                        "${connectedWatches.first().uppercase()} • LIVE PKWALKER"
+                    else ->
+                        "PKWALKER • COMPANION"
+                }
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "PIXEL WATCH 3 • LIVE PKWALKER",
+                        text = statusHeader,
                         color = sub,
                         style = MaterialTheme.typography.labelMedium,
                         fontFamily = FontFamily.Monospace
@@ -114,6 +126,10 @@ fun WalkerDashboardScreen(
                         text = "Visitors: ${state.watchSession.caughtVisitors.size}/3  •  Items: ${state.watchSession.foundItems.size}/3",
                         color = sub
                     )
+                    Spacer(Modifier.height(10.dp))
+                    FilledTonalButton(onClick = onOpenHandheldWalker) {
+                        Text("Open Handheld PKWalker")
+                    }
                 }
             }
         }
@@ -136,6 +152,26 @@ fun WalkerDashboardScreen(
                         OutlinedButton(onClick = onRefreshWatchNodes) {
                             Text("Check")
                         }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Phone Walker Mode (Standalone)", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "Track steps directly on your phone (no watch needed). Still syncs bidirectionally with any connected watch.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = state.phoneWalkerModeEnabled,
+                            onCheckedChange = onTogglePhoneWalkerMode
+                        )
                     }
 
                     HorizontalDivider()
@@ -242,6 +278,7 @@ fun WalkerDashboardScreen(
 @Composable
 fun PokemonBoxScreen(
     state: CompanionState,
+    hasConnectedWatch: Boolean,
     onSendToWatch: (WalkerPokemon) -> Unit,
     onToggleParkResident: (WalkerPokemon) -> Unit,
     onExportPkFile: (WalkerPokemon) -> Unit,
@@ -292,7 +329,11 @@ fun PokemonBoxScreen(
                                 onClick = { onSendToWatch(mon) },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Send to Watch", maxLines = 1, softWrap = false)
+                                Text(
+                                    if (hasConnectedWatch) "Send to Watch" else "Start Stroll",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                             FilledTonalButton(
                                 onClick = { onToggleParkResident(mon) },
@@ -587,7 +628,7 @@ fun SpritesAndSettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("About PKWalker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "PKWalker v1.0.0 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
+                        text = "PKWalker v1.1.0 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedButton(onClick = onOpenSupportUrl) {

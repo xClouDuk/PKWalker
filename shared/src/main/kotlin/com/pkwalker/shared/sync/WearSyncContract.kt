@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 
 object WearSyncContract {
     const val PATH_SESSION_STATE = "/pkwalker/session"
+    const val PATH_PHONE_SESSION_SYNC = "/pkwalker/phone_session"
     const val PATH_SEND_POKEMON = "/pkwalker/command/send_pokemon"
     const val PATH_RETURN_STROLL = "/pkwalker/command/return_stroll"
     const val PATH_THEME_UPDATE = "/pkwalker/theme"

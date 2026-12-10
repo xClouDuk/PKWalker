@@ -11,7 +11,15 @@ import com.pkwalker.shared.achievements.AchievementCatalog
 import com.pkwalker.shared.achievements.AchievementEngine
 import com.pkwalker.shared.achievements.AchievementMetrics
 import com.pkwalker.shared.achievements.AchievementProgressRecord
+import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.catalog.NationalDexCatalog
+import com.pkwalker.shared.engine.DowsingStartResult
+import com.pkwalker.shared.engine.DowsingState
+import com.pkwalker.shared.engine.PkWalkerEngine
+import com.pkwalker.shared.engine.PokeRadarBattleState
+import com.pkwalker.shared.engine.RadarBattleAction
+import com.pkwalker.shared.engine.RadarStartResult
+import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StrollSession
 import com.pkwalker.shared.model.WalkerItem
@@ -53,6 +61,8 @@ data class CompanionState(
     val watchMetricsSnapshot: AchievementMetrics = AchievementMetrics(),
     val transfersCompletedCount: Int = 0,
     val rareCaughtCount: Int = 0,
+    val phoneWalkerModeEnabled: Boolean = false,
+    val lastPhoneStepCounterValue: Long = -1L,
     val lastStatusBanner: String = "Checking watch connection..."
 )
 
@@ -137,12 +147,281 @@ class CompanionRepository(private val context: Context) {
 
     suspend fun updateWatchMirrorSession(session: StrollSession) {
         update { state ->
+            val merged = PkWalkerEngine.mergeSyncedSession(state.watchSession, session)
             state.copy(
-                watchSession = session,
-                theme = session.theme,
-                selectedCourseId = session.courseId
+                watchSession = merged,
+                theme = merged.theme,
+                selectedCourseId = merged.courseId
             )
         }
+    }
+
+    suspend fun setPhoneWalkerMode(enabled: Boolean) {
+        update { state ->
+            state.copy(
+                phoneWalkerModeEnabled = enabled,
+                lastPhoneStepCounterValue = -1L,
+                lastStatusBanner = if (enabled) {
+                    "Phone Walker Mode ON — steps now track directly on your phone & sync to watch."
+                } else {
+                    "Phone Walker Mode OFF — Watch is your primary step tracker."
+                }
+            )
+        }
+    }
+
+    suspend fun applyPhoneStepCounterReading(sensorTotal: Long): StrollSession? {
+        var pushedSession: StrollSession? = null
+        update { state ->
+            if (!state.phoneWalkerModeEnabled) return@update state
+            val prev = state.lastPhoneStepCounterValue
+            if (prev < 0L) {
+                return@update state.copy(lastPhoneStepCounterValue = sensorTotal)
+            }
+            val delta = if (sensorTotal >= prev) {
+                (sensorTotal - prev).toInt().coerceIn(0, 50_000)
+            } else {
+                sensorTotal.toInt().coerceIn(0, 50_000)
+            }
+            if (delta == 0) {
+                return@update state.copy(lastPhoneStepCounterValue = sensorTotal)
+            }
+            val now = System.currentTimeMillis()
+            val timed = accumulateCompanionTime(state.watchSession, now)
+            val stepped = PkWalkerEngine.applySteps(timed, delta, nowEpochMs = now).session
+                .copy(updatedAtEpochMs = now)
+            pushedSession = stepped
+            state.copy(
+                watchSession = stepped,
+                lastPhoneStepCounterValue = sensorTotal
+            )
+        }
+        return pushedSession
+    }
+
+    suspend fun startLocalStroll(pokemon: WalkerPokemon, statusBanner: String): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val current = state.watchSession
+            val isLegendary = pokemon.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS
+            val nextSession = current.copy(
+                activePokemon = pokemon,
+                courseId = state.selectedCourseId,
+                theme = state.theme,
+                weather = state.weather,
+                unlockAllCourses = state.unlockAllCourses,
+                stepsThisStroll = 0,
+                xpEarnedThisStroll = 0L,
+                pendingLevelUps = 0,
+                caughtVisitors = emptyList(),
+                foundItems = emptyList(),
+                strollStartedAtEpochMs = now,
+                lastCompanionTickEpochMs = now,
+                currentHourBucket = now / PkWalkerEngine.ONE_HOUR_MS,
+                stepsInCurrentHour = 0,
+                lastGiftOrBoredEpochMs = 0L,
+                lastGiftSummary = null,
+                legendaryEncountered = current.legendaryEncountered + if (isLegendary) 1 else 0,
+                shinyEncountered = current.shinyEncountered + if (pokemon.isShiny) 1 else 0,
+                lastEventText = "${pokemon.nickname} joined the stroll!",
+                updatedAtEpochMs = now
+            )
+            state.copy(
+                watchSession = nextSession,
+                lastStatusBanner = statusBanner
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun checkPhoneWakeGift(nowEpochMs: Long = System.currentTimeMillis()): WakeGiftResult {
+        val currentState = current()
+        val timed = accumulateCompanionTime(currentState.watchSession, nowEpochMs)
+        val result = PkWalkerEngine.evaluateWakeGift(timed, nowEpochMs = nowEpochMs)
+        val partnerName = timed.activePokemon?.nickname ?: "Partner"
+        val incremented = when (result) {
+            is WakeGiftResult.ItemGift -> result.session.copy(
+                totalItemsFound = result.session.totalItemsFound + 1,
+                totalGiftsReceived = result.session.totalGiftsReceived + 1,
+                updatedAtEpochMs = nowEpochMs
+            )
+            is WakeGiftResult.WattsGift -> result.session.copy(
+                totalGiftsReceived = result.session.totalGiftsReceived + 1,
+                updatedAtEpochMs = nowEpochMs
+            )
+            is WakeGiftResult.BoredComment -> result.session.copy(updatedAtEpochMs = nowEpochMs)
+            else -> timed.copy(updatedAtEpochMs = nowEpochMs)
+        }
+        val banner = when (result) {
+            is WakeGiftResult.ItemGift -> incremented.lastEventText
+            is WakeGiftResult.WattsGift -> incremented.lastEventText
+            is WakeGiftResult.BoredComment -> result.message
+            is WakeGiftResult.Cooldown -> "Next gift check ready in ~${result.remainingMinutes}m."
+            is WakeGiftResult.NoEvent -> "$partnerName is strolling happily!"
+        }
+        update { state ->
+            state.copy(
+                watchSession = incremented,
+                lastStatusBanner = banner
+            )
+        }
+        val latest = current().watchSession
+        return when (result) {
+            is WakeGiftResult.ItemGift -> result.copy(session = latest)
+            is WakeGiftResult.WattsGift -> result.copy(session = latest)
+            is WakeGiftResult.BoredComment -> result.copy(session = latest)
+            is WakeGiftResult.Cooldown -> result.copy(session = latest)
+            is WakeGiftResult.NoEvent -> result.copy(session = latest)
+        }
+    }
+
+    suspend fun startPhoneRadar(): RadarStartResult {
+        val now = System.currentTimeMillis()
+        val currentSession = accumulateCompanionTime(current().watchSession, now)
+        val result = PkWalkerEngine.startPokeRadar(currentSession)
+        if (result is RadarStartResult.Ready) {
+            val stamped = result.updatedSession.copy(updatedAtEpochMs = now)
+            update { state ->
+                state.copy(
+                    watchSession = stamped,
+                    lastStatusBanner = stamped.lastEventText
+                )
+            }
+            return result.copy(updatedSession = current().watchSession)
+        }
+        return result
+    }
+
+    suspend fun resolvePhoneRadarCapture(battle: PokeRadarBattleState): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val current = accumulateCompanionTime(state.watchSession, now)
+            val next = if (battle.caught) {
+                val committed = PkWalkerEngine.commitCaughtVisitor(current, battle.wildPokemon)
+                val course = CourseCatalog.findById(current.courseId)
+                val encMinSteps = course.wildPool.firstOrNull { it.speciesId == battle.wildPokemon.speciesId }?.minSteps ?: 0
+                val isRare = battle.wildPokemon.isShiny || encMinSteps >= 3000 || battle.wildPokemon.level >= 15
+                val isLegendary = battle.wildPokemon.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS
+                committed.copy(
+                    totalVisitorsCaught = current.totalVisitorsCaught + 1,
+                    rareVisitorsCaught = current.rareVisitorsCaught + if (isRare) 1 else 0,
+                    legendaryEncountered = current.legendaryEncountered + if (isLegendary) 1 else 0,
+                    shinyEncountered = current.shinyEncountered + if (battle.wildPokemon.isShiny) 1 else 0,
+                    updatedAtEpochMs = now
+                )
+            } else {
+                current.copy(lastEventText = battle.message, updatedAtEpochMs = now)
+            }
+            state.copy(
+                watchSession = next,
+                lastStatusBanner = next.lastEventText
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun startPhoneDowsing(): DowsingStartResult {
+        val now = System.currentTimeMillis()
+        val currentSession = accumulateCompanionTime(current().watchSession, now)
+        val result = PkWalkerEngine.startDowsing(currentSession)
+        if (result is DowsingStartResult.Ready) {
+            val stamped = result.updatedSession.copy(updatedAtEpochMs = now)
+            update { state ->
+                state.copy(
+                    watchSession = stamped,
+                    lastStatusBanner = stamped.lastEventText
+                )
+            }
+            return result.copy(updatedSession = current().watchSession)
+        }
+        return result
+    }
+
+    suspend fun finishPhoneDowsing(dowsingState: DowsingState): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val current = accumulateCompanionTime(state.watchSession, now)
+            val next = if (dowsingState.won) {
+                PkWalkerEngine.commitFoundItem(current, dowsingState.candidateItem).copy(
+                    totalItemsFound = current.totalItemsFound + 1,
+                    updatedAtEpochMs = now
+                )
+            } else {
+                current.copy(lastEventText = dowsingState.feedback, updatedAtEpochMs = now)
+            }
+            state.copy(
+                watchSession = next,
+                lastStatusBanner = next.lastEventText
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun togglePhoneUncappedXp(enabled: Boolean): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val next = accumulateCompanionTime(state.watchSession, now).copy(
+                uncappedXpMode = enabled,
+                updatedAtEpochMs = now
+            )
+            state.copy(
+                watchSession = next,
+                lastStatusBanner = if (enabled) "Uncapped XP Mode ON." else "Classic +1 Level/stroll cap active."
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun returnPhoneStroll(): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val timed = accumulateCompanionTime(state.watchSession, now)
+            val summary = PkWalkerEngine.completeStroll(timed)
+            val updatedBox = buildList {
+                summary.updatedPartner?.let { add(it) }
+                addAll(summary.caughtVisitors)
+                addAll(state.pcBox.filterNot { it.id == summary.updatedPartner?.id })
+            }
+            val mergedItems = (state.bagItems + summary.foundItems)
+                .groupBy { it.name }
+                .map { (_, group) ->
+                    group.first().copy(quantity = group.sumOf { it.quantity })
+                }
+            val clearedSession = timed.copy(
+                activePokemon = null,
+                stepsThisStroll = 0,
+                xpEarnedThisStroll = 0L,
+                pendingLevelUps = 0,
+                caughtVisitors = emptyList(),
+                foundItems = emptyList(),
+                lastCompanionTickEpochMs = 0L,
+                lastEventText = "Returned from stroll!",
+                updatedAtEpochMs = now
+            )
+            state.copy(
+                pcBox = updatedBox,
+                bagItems = mergedItems,
+                transfersCompletedCount = state.transfersCompletedCount + 1,
+                watchSession = clearedSession,
+                lastStatusBanner = "Returned stroll: +${summary.xpApplied} XP (+${summary.levelsGained} Lv), ${summary.caughtVisitors.size} visitors, ${summary.foundItems.size} items!"
+            )
+        }
+        return current().watchSession
+    }
+
+    private fun accumulateCompanionTime(session: StrollSession, nowEpochMs: Long): StrollSession {
+        if (session.activePokemon == null) {
+            return session.copy(lastCompanionTickEpochMs = 0L)
+        }
+        val prevTick = session.lastCompanionTickEpochMs
+        if (prevTick <= 0L || nowEpochMs <= prevTick) {
+            return session.copy(lastCompanionTickEpochMs = nowEpochMs)
+        }
+        val deltaSec = ((nowEpochMs - prevTick) / 1000L).coerceIn(0L, 6L * 3600L)
+        return session.copy(
+            totalCompanionSeconds = session.totalCompanionSeconds + deltaSec,
+            lastCompanionTickEpochMs = nowEpochMs
+        )
     }
 
     suspend fun mergeWatchAchievements(payload: AchievementSyncPayload) {
@@ -191,9 +470,13 @@ class CompanionRepository(private val context: Context) {
                 watchSession = state.watchSession.copy(
                     activePokemon = null,
                     stepsThisStroll = 0,
+                    xpEarnedThisStroll = 0L,
+                    pendingLevelUps = 0,
                     caughtVisitors = emptyList(),
                     foundItems = emptyList(),
-                    watts = payload.wattsRemaining
+                    watts = payload.wattsRemaining,
+                    lastCompanionTickEpochMs = 0L,
+                    updatedAtEpochMs = System.currentTimeMillis()
                 ),
                 lastStatusBanner = "Returned stroll: +${payload.xpApplied} XP, ${payload.caughtVisitors.size} visitors, ${payload.foundItems.size} items!"
             )

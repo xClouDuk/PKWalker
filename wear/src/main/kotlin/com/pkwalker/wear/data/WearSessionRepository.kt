@@ -73,6 +73,7 @@ class WearSessionRepository(private val context: Context) {
     suspend fun saveSession(session: StrollSession, refreshComplications: Boolean = true) {
         val now = System.currentTimeMillis()
         val timedSession = accumulateCompanionTime(session, now)
+            .let { it.copy(updatedAtEpochMs = maxOf(it.updatedAtEpochMs, now)) }
         context.wearDataStore.edit { prefs ->
             val existingRecords = prefs[Keys.ACHIEVEMENTS_JSON]?.let {
                 runCatching { PkWalkerJson.decode<Map<String, AchievementProgressRecord>>(it) }.getOrNull()
@@ -168,6 +169,12 @@ class WearSessionRepository(private val context: Context) {
     suspend fun setUnlockAllCourses(enabled: Boolean) {
         val current = currentSession()
         saveSession(current.copy(unlockAllCourses = enabled))
+    }
+
+    suspend fun acceptPhoneSessionSync(incoming: StrollSession) {
+        val current = currentSession()
+        val merged = PkWalkerEngine.mergeSyncedSession(current, incoming)
+        saveSession(merged, refreshComplications = true)
     }
 
     suspend fun checkWakeGift(nowEpochMs: Long = System.currentTimeMillis()): WakeGiftResult {
