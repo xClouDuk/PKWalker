@@ -3,6 +3,8 @@ package com.pkwalker.mobile.transfer
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.pkwalker.shared.catalog.SpriteEntryKey
+import com.pkwalker.shared.catalog.SpriteFilenameParser
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.transfer.PkFileParser
 import com.pkwalker.shared.transfer.PksmBankParser
@@ -85,24 +87,27 @@ class PkForgeInteropManager(private val context: Context) {
     }
 
     /**
-     * Imports either a single `<dexId>.png` or a `.zip` sprite pack containing `<dexId>.png` files.
-     * Returns map of `dexId -> pngBytes`.
+     * Imports either a single `<dexId>.png` / `<dexId>_shiny.png` or a `.zip` sprite pack.
+     * Returns map of `(dexId, isShiny) -> pngBytes` so normal and shiny variants never collide.
      */
-    fun importSpritePackFromUri(uri: Uri): Result<Map<Int, ByteArray>> = runCatching {
-        val name = resolveDisplayName(uri)?.lowercase().orEmpty()
-        val result = linkedMapOf<Int, ByteArray>()
+    fun importSpritePackFromUri(uri: Uri): Result<Map<SpriteEntryKey, ByteArray>> = runCatching {
+        val name = resolveDisplayName(uri).orEmpty()
+        val result = linkedMapOf<SpriteEntryKey, ByteArray>()
 
         context.contentResolver.openInputStream(uri)?.use { input ->
-            if (name.endsWith(".zip")) {
+            if (name.endsWith(".zip", ignoreCase = true)) {
                 ZipInputStream(input).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
-                        if (!entry.isDirectory && entry.name.endsWith(".png", true)) {
-                            val dexId = extractDexIdFromFilename(entry.name)
-                            if (dexId != null) {
+                        if (!entry.isDirectory && entry.name.endsWith(".png", ignoreCase = true)) {
+                            val key = SpriteFilenameParser.parse(entry.name)
+                            if (key != null) {
                                 val buf = ByteArrayOutputStream()
                                 zis.copyTo(buf)
-                                result[dexId] = buf.toByteArray()
+                                val bytes = buf.toByteArray()
+                                if (bytes.isNotEmpty()) {
+                                    result[key] = bytes
+                                }
                             }
                         }
                         zis.closeEntry()
@@ -110,19 +115,16 @@ class PkForgeInteropManager(private val context: Context) {
                     }
                 }
             } else {
-                val dexId = extractDexIdFromFilename(name)
-                    ?: error("Name single PNGs with their National Dex number, e.g. 0025.png")
-                result[dexId] = input.readBytes()
+                val key = SpriteFilenameParser.parse(name)
+                    ?: error("Name single PNGs with their National Dex number, e.g. 0025.png or 0025_shiny.png")
+                result[key] = input.readBytes()
             }
         } ?: error("Could not read sprite file.")
 
+        require(result.isNotEmpty()) {
+            "No valid National Dex PNG sprites (#0001..#1025) found in selected file."
+        }
         result
-    }
-
-    private fun extractDexIdFromFilename(path: String): Int? {
-        val base = path.substringAfterLast('/').substringBeforeLast('.')
-        val digits = Regex("(\\d{1,4})").find(base)?.groupValues?.get(1)?.toIntOrNull()
-        return digits?.takeIf { it in 1..1025 }
     }
 
     private fun resolveDisplayName(uri: Uri): String? {

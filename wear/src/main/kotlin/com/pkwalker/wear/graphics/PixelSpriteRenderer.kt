@@ -7,11 +7,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import com.pkwalker.shared.catalog.SpriteFilenameParser
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.WalkerMood
 import com.pkwalker.shared.model.WalkerPokemon
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.util.zip.ZipInputStream
 import kotlin.math.abs
 
 /**
@@ -28,6 +33,8 @@ object PixelSpriteRenderer {
     private val LCD_DARK = Color.rgb(48, 98, 48)        // #306230
     private val LCD_LIGHT = Color.rgb(139, 172, 15)     // #8BAC0F
     private val LCD_LIGHTEST = Color.rgb(212, 232, 160) // High-contrast highlight
+
+    val spriteRevisionFlow = MutableStateFlow(0)
 
     fun renderPokemonBitmap(
         context: Context,
@@ -75,12 +82,50 @@ object PixelSpriteRenderer {
 
     fun saveCustomSpritePng(context: Context, dexId: Int, pngBytes: ByteArray, isShiny: Boolean = false) {
         val dir = File(context.filesDir, "sprites").apply { mkdirs() }
-        val fileName = buildString {
-            append(dexId.toString().padStart(4, '0'))
-            if (isShiny) append("_shiny")
-            append(".png")
+        File(dir, SpriteFilenameParser.canonicalFileName(dexId, isShiny)).writeBytes(pngBytes)
+        spriteRevisionFlow.value++
+    }
+
+    fun importSpriteZipStream(context: Context, inputStream: InputStream): Int {
+        val dir = File(context.filesDir, "sprites").apply { mkdirs() }
+        var imported = 0
+        ZipInputStream(inputStream).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory && entry.name.endsWith(".png", ignoreCase = true)) {
+                    val key = SpriteFilenameParser.parse(entry.name)
+                    if (key != null) {
+                        val buf = ByteArrayOutputStream()
+                        zis.copyTo(buf)
+                        val bytes = buf.toByteArray()
+                        if (bytes.isNotEmpty()) {
+                            File(dir, SpriteFilenameParser.canonicalFileName(key.dexId, key.isShiny)).writeBytes(bytes)
+                            imported++
+                        }
+                    }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
         }
-        File(dir, fileName).writeBytes(pngBytes)
+        if (imported > 0) {
+            spriteRevisionFlow.value++
+        }
+        return imported
+    }
+
+    fun clearAllCustomSprites(context: Context): Int {
+        val dir = File(context.filesDir, "sprites")
+        if (!dir.exists()) return 0
+        val files = dir.listFiles().orEmpty()
+        var deleted = 0
+        files.forEach { file ->
+            if (file.isFile && file.delete()) {
+                deleted++
+            }
+        }
+        spriteRevisionFlow.value++
+        return deleted
     }
 
     private fun findSpritePackFile(context: Context, dexId: Int, isShiny: Boolean): File? {

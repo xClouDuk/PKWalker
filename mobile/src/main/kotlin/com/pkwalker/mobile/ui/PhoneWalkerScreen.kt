@@ -252,7 +252,13 @@ fun PhoneWalkerScreen(
                     when {
                         radarBattle != null -> {
                             val partner = session.activePokemon
-                            val partnerBmp = remember(partner?.speciesId, partner?.isShiny, isLcd, animFrame) {
+                            val partnerBmp = remember(
+                                partner?.speciesId,
+                                partner?.isShiny,
+                                isLcd,
+                                animFrame,
+                                state.spritePackVersion
+                            ) {
                                 partner?.let {
                                     ParkSpriteRenderer.renderParkSprite(
                                         context = context,
@@ -267,7 +273,8 @@ fun PhoneWalkerScreen(
                                 radarBattle.wildPokemon.speciesId,
                                 radarBattle.wildPokemon.isShiny,
                                 isLcd,
-                                animFrame
+                                animFrame,
+                                state.spritePackVersion
                             ) {
                                 ParkSpriteRenderer.renderParkSprite(
                                     context = context,
@@ -368,7 +375,13 @@ fun PhoneWalkerScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 if (partner != null) {
-                                    val partnerBmp = remember(partner.speciesId, partner.isShiny, isLcd, animFrame) {
+                                    val partnerBmp = remember(
+                                        partner.speciesId,
+                                        partner.isShiny,
+                                        isLcd,
+                                        animFrame,
+                                        state.spritePackVersion
+                                    ) {
                                         ParkSpriteRenderer.renderParkSprite(
                                             context = context,
                                             pokemon = partner,

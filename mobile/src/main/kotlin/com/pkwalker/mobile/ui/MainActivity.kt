@@ -77,7 +77,9 @@ import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.SendPokemonCommand
 import com.pkwalker.shared.transfer.ShowdownCodec
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class MobileTab(val label: String, val icon: ImageVector, val showInBottomBar: Boolean = true) {
     WALKER("Walker", Icons.AutoMirrored.Filled.DirectionsWalk),
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
     private var pendingExportPokemon: WalkerPokemon? = null
     private var pendingExportBox: List<WalkerPokemon> = emptyList()
     private val resumeTick = mutableIntStateOf(0)
+    private val spriteSyncBusy = mutableStateOf(false)
 
     private val activityRecognitionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -164,24 +167,53 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            kotlinx.coroutines.MainScope().launch {
-                val parsed = pkForgeInterop.importSpritePackFromUri(uri)
-                parsed.onSuccess { map ->
-                    var pushed = 0
-                    map.forEach { (dexId, pngBytes) ->
-                        ParkSpriteRenderer.saveCustomSpritePng(applicationContext, dexId, pngBytes)
-                        if (syncClient.pushSpriteAssetToWatch(dexId, pngBytes).isSuccess) {
-                            pushed++
+            lifecycleScope.launch {
+                spriteSyncBusy.value = true
+                try {
+                    val parsed = withContext(Dispatchers.IO) {
+                        pkForgeInterop.importSpritePackFromUri(uri)
+                    }
+                    parsed.onSuccess { map ->
+                        val normalCount = map.keys.count { !it.isShiny }
+                        val shinyCount = map.keys.count { it.isShiny }
+                        repository.update {
+                            it.copy(lastStatusBanner = "Saving ${map.size} sprites ($normalCount normal, $shinyCount shiny)...")
                         }
+                        val totalOnDisk = withContext(Dispatchers.IO) {
+                            map.forEach { (key, pngBytes) ->
+                                ParkSpriteRenderer.saveCustomSpritePng(
+                                    applicationContext,
+                                    key.dexId,
+                                    pngBytes,
+                                    key.isShiny
+                                )
+                            }
+                            ParkSpriteRenderer.countCustomSprites(applicationContext)
+                        }
+                        val chunkRes = withContext(Dispatchers.IO) {
+                            syncClient.pushSpritePackChunksToWatch(map) { done, total ->
+                                repository.update {
+                                    it.copy(lastStatusBanner = "Syncing sprite pack to watch ($done/$total batches)...")
+                                }
+                            }
+                        }
+                        val batchCount = chunkRes.getOrDefault(0)
+                        repository.update {
+                            it.copy(
+                                importedSpriteCount = totalOnDisk,
+                                spritePackVersion = it.spritePackVersion + 1,
+                                lastStatusBanner = if (batchCount > 0) {
+                                    "Imported $normalCount normal + $shinyCount shiny sprites ($batchCount batch(es) synced to watch)."
+                                } else {
+                                    "Imported $normalCount normal + $shinyCount shiny sprites on phone (watch sync skipped/failed)."
+                                }
+                            )
+                        }
+                    }.onFailure { err ->
+                        repository.update { it.copy(lastStatusBanner = "Sprite import failed: ${err.message}") }
                     }
-                    repository.update {
-                        it.copy(
-                            importedSpriteCount = it.importedSpriteCount + map.size,
-                            lastStatusBanner = "Imported ${map.size} sprites ($pushed synced to watch)."
-                        )
-                    }
-                }.onFailure { err ->
-                    repository.update { it.copy(lastStatusBanner = "Sprite import failed: ${err.message}") }
+                } finally {
+                    spriteSyncBusy.value = false
                 }
             }
         }
@@ -219,6 +251,16 @@ class MainActivity : ComponentActivity() {
             var ftpBusy by remember { mutableStateOf(false) }
             var courseDrawerOpen by remember { mutableStateOf(false) }
             val currentResumeTick by resumeTick
+            val isSpriteBusy by spriteSyncBusy
+
+            LaunchedEffect(Unit) {
+                val diskCount = withContext(Dispatchers.IO) {
+                    ParkSpriteRenderer.countCustomSprites(applicationContext)
+                }
+                repository.update {
+                    if (it.importedSpriteCount != diskCount) it.copy(importedSpriteCount = diskCount) else it
+                }
+            }
 
             LaunchedEffect(state.phoneWalkerModeEnabled, currentResumeTick) {
                 if (state.phoneWalkerModeEnabled && phoneStepTracker.hasActivityPermission()) {
@@ -714,6 +756,7 @@ class MainActivity : ComponentActivity() {
 
                                         MobileTab.SETTINGS -> SpritesAndSettingsScreen(
                                             state = state,
+                                            spriteBusy = isSpriteBusy,
                                             onChangeColorScheme = { mode ->
                                                 scope.launch {
                                                     repository.update {
@@ -742,6 +785,27 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onImportSpritePack = {
                                                 importSpriteLauncher.launch(arrayOf("image/png", "application/zip", "*/*"))
+                                            },
+                                            onClearCustomSprites = {
+                                                scope.launch {
+                                                    spriteSyncBusy.value = true
+                                                    try {
+                                                        val removedCount = withContext(Dispatchers.IO) {
+                                                            val localRemoved = ParkSpriteRenderer.clearAllCustomSprites(applicationContext)
+                                                            syncClient.clearCustomSpritesOnWatch()
+                                                            localRemoved
+                                                        }
+                                                        repository.update {
+                                                            it.copy(
+                                                                importedSpriteCount = 0,
+                                                                spritePackVersion = it.spritePackVersion + 1,
+                                                                lastStatusBanner = "Removed $removedCount custom sprite(s) from phone & watch."
+                                                            )
+                                                        }
+                                                    } finally {
+                                                        spriteSyncBusy.value = false
+                                                    }
+                                                }
                                             },
                                             onOpenSupportUrl = {
                                                 runCatching {

@@ -57,6 +57,7 @@ data class CompanionState(
     val parkHabitatId: String = "sunlit_meadow",
     val ftpProfile: ConsoleConnectionProfile = ConsoleConnectionProfile(),
     val importedSpriteCount: Int = 0,
+    val spritePackVersion: Int = 0,
     val achievements: Map<String, AchievementProgressRecord> = emptyMap(),
     val watchMetricsSnapshot: AchievementMetrics = AchievementMetrics(),
     val transfersCompletedCount: Int = 0,

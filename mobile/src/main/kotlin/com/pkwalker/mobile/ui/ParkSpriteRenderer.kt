@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import com.pkwalker.shared.catalog.SpriteFilenameParser
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.WalkerPokemon
 import java.io.File
@@ -21,12 +22,25 @@ object ParkSpriteRenderer {
 
     fun saveCustomSpritePng(context: Context, dexId: Int, pngBytes: ByteArray, isShiny: Boolean = false) {
         val dir = File(context.filesDir, "sprites").apply { mkdirs() }
-        val fileName = buildString {
-            append(dexId.toString().padStart(4, '0'))
-            if (isShiny) append("_shiny")
-            append(".png")
+        File(dir, SpriteFilenameParser.canonicalFileName(dexId, isShiny)).writeBytes(pngBytes)
+    }
+
+    fun countCustomSprites(context: Context): Int {
+        val dir = File(context.filesDir, "sprites")
+        if (!dir.exists()) return 0
+        return dir.listFiles()?.count { it.isFile && it.name.endsWith(".png", ignoreCase = true) } ?: 0
+    }
+
+    fun clearAllCustomSprites(context: Context): Int {
+        val dir = File(context.filesDir, "sprites")
+        if (!dir.exists()) return 0
+        var deleted = 0
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.delete()) {
+                deleted++
+            }
         }
-        File(dir, fileName).writeBytes(pngBytes)
+        return deleted
     }
 
     fun renderParkSprite(

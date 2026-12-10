@@ -51,6 +51,10 @@ class WearSyncListenerService : WearableListenerService() {
                     val session = runCatching { PkWalkerJson.decodeSession(raw) }.getOrNull()
                     if (session != null) repo.acceptPhoneSessionSync(session)
                 }
+                WearSyncContract.PATH_SPRITE_CLEAR -> {
+                    PixelSpriteRenderer.clearAllCustomSprites(applicationContext)
+                    ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                }
             }
         }
     }
@@ -82,6 +86,7 @@ class WearSyncListenerService : WearableListenerService() {
                 }
                 WearSyncContract.PATH_SPRITE_ASSET -> {
                     val dexId = map.getInt(WearSyncContract.KEY_SPRITE_DEX_ID, -1)
+                    val isShiny = map.getBoolean(WearSyncContract.KEY_SPRITE_IS_SHINY, false)
                     val asset = map.getAsset(WearSyncContract.KEY_SPRITE_PNG_ASSET)
                     if (dexId > 0 && asset != null) {
                         scope.launch {
@@ -89,7 +94,28 @@ class WearSyncListenerService : WearableListenerService() {
                                 dataClient.getFdForAsset(asset).await().inputStream.use { it.readBytes() }
                             }.getOrNull()
                             if (bytes != null) {
-                                PixelSpriteRenderer.saveCustomSpritePng(applicationContext, dexId, bytes)
+                                PixelSpriteRenderer.saveCustomSpritePng(applicationContext, dexId, bytes, isShiny)
+                                ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                            }
+                        }
+                    }
+                }
+                WearSyncContract.PATH_SPRITE_CLEAR -> {
+                    scope.launch {
+                        PixelSpriteRenderer.clearAllCustomSprites(applicationContext)
+                        ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                    }
+                }
+                else -> if (path.startsWith(WearSyncContract.PATH_SPRITE_PACK_PREFIX)) {
+                    val asset = map.getAsset(WearSyncContract.KEY_SPRITE_ZIP_ASSET)
+                    if (asset != null) {
+                        scope.launch {
+                            val count = runCatching {
+                                dataClient.getFdForAsset(asset).await().inputStream.use { input ->
+                                    PixelSpriteRenderer.importSpriteZipStream(applicationContext, input)
+                                }
+                            }.getOrDefault(0)
+                            if (count > 0) {
                                 ComplicationRefreshHelper.requestAllUpdates(applicationContext)
                             }
                         }

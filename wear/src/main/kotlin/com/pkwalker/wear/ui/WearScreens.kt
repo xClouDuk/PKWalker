@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -103,6 +104,7 @@ fun StrollHomeScreen(
     val context = LocalContext.current
     val course = remember(session.courseId) { CourseCatalog.findById(session.courseId) }
     val animFrame = rememberLiveAnimFrame(enabled = !isAmbient)
+    val spriteRevision by PixelSpriteRenderer.spriteRevisionFlow.collectAsState()
 
     val infiniteTransition = rememberInfiniteTransition(label = "partner_bounce")
     val bouncePhase by infiniteTransition.animateFloat(
@@ -130,7 +132,8 @@ fun StrollHomeScreen(
         session.theme,
         session.mood,
         isAmbient,
-        animFrame
+        animFrame,
+        spriteRevision
     ) {
         PixelSpriteRenderer.renderPokemonBitmap(
             context = context,
@@ -343,6 +346,7 @@ fun PokeRadarScreen(
     val palette = PkWalkerPalettes.forTheme(session.theme, isAmbient = false)
     val context = LocalContext.current
     val animFrame = rememberLiveAnimFrame(enabled = battle != null && !battle.finished)
+    val spriteRevision by PixelSpriteRenderer.spriteRevisionFlow.collectAsState()
 
     Scaffold(
         modifier = Modifier
@@ -395,7 +399,8 @@ fun PokeRadarScreen(
                         battle.wildPokemon.speciesId,
                         battle.wildPokemon.isShiny,
                         session.theme,
-                        animFrame
+                        animFrame,
+                        spriteRevision
                     ) {
                         PixelSpriteRenderer.renderPokemonBitmap(
                             context = context,
@@ -406,7 +411,13 @@ fun PokeRadarScreen(
                             showMoodBadge = false
                         )
                     }
-                    val partnerBmp = remember(session.activePokemon?.speciesId, session.theme, animFrame) {
+                    val partnerBmp = remember(
+                        session.activePokemon?.speciesId,
+                        session.activePokemon?.isShiny,
+                        session.theme,
+                        animFrame,
+                        spriteRevision
+                    ) {
                         PixelSpriteRenderer.renderPokemonBitmap(
                             context = context,
                             pokemon = session.activePokemon,

@@ -345,6 +345,7 @@ fun PkParkScreen(
                         actors = actors,
                         selectedId = selectedPokemon?.id,
                         animTick = animTick,
+                        spritePackVersion = state.spritePackVersion,
                         onSelectResident = { selectedId = it },
                         modifier = Modifier
                             .weight(0.60f)
@@ -370,6 +371,7 @@ fun PkParkScreen(
                         actors = actors,
                         selectedId = selectedPokemon?.id,
                         animTick = animTick,
+                        spritePackVersion = state.spritePackVersion,
                         onSelectResident = { selectedId = it },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -396,6 +398,7 @@ private fun ParkMeadowCanvas(
     actors: Map<String, ResidentActorState>,
     selectedId: String?,
     animTick: Int,
+    spritePackVersion: Int,
     onSelectResident: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -507,7 +510,7 @@ private fun ParkMeadowCanvas(
         residents.forEach { mon ->
             val actor = actors[mon.id] ?: return@forEach
             val frame = if (actor.restTicks > 0) 0 else (actor.stepTick / 4) % 2
-            val bmp = remember(mon.speciesId, mon.isShiny, frame) {
+            val bmp = remember(mon.speciesId, mon.isShiny, frame, spritePackVersion) {
                 ParkSpriteRenderer.renderParkSprite(
                     context = context,
                     pokemon = mon,

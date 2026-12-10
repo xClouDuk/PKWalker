@@ -22,12 +22,18 @@ object WearSyncContract {
     const val PATH_UNLOCK_ALL_COURSES = "/pkwalker/unlock_all_courses"
     const val PATH_ACHIEVEMENTS_SYNC = "/pkwalker/achievements"
     const val PATH_SPRITE_ASSET = "/pkwalker/sprite_asset"
+    const val PATH_SPRITE_PACK_PREFIX = "/pkwalker/sprite_pack/"
+    const val PATH_SPRITE_CLEAR = "/pkwalker/sprite_clear"
 
     const val KEY_PAYLOAD_JSON = "payload_json"
     const val KEY_THEME_NAME = "theme_name"
     const val KEY_COURSE_ID = "course_id"
     const val KEY_SPRITE_DEX_ID = "sprite_dex_id"
+    const val KEY_SPRITE_IS_SHINY = "sprite_is_shiny"
     const val KEY_SPRITE_PNG_ASSET = "sprite_png_asset"
+    const val KEY_SPRITE_ZIP_ASSET = "sprite_zip_asset"
+    const val KEY_SPRITE_CHUNK_INDEX = "sprite_chunk_index"
+    const val KEY_SPRITE_CHUNK_TOTAL = "sprite_chunk_total"
     const val KEY_TIMESTAMP = "timestamp"
 }
 

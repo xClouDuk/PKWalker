@@ -551,9 +551,11 @@ fun TransfersScreen(
 @Composable
 fun SpritesAndSettingsScreen(
     state: CompanionState,
+    spriteBusy: Boolean,
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
     onToggleUnlockAllCourses: (Boolean) -> Unit,
     onImportSpritePack: () -> Unit,
+    onClearCustomSprites: () -> Unit,
     onOpenSupportUrl: () -> Unit
 ) {
     LazyColumn(
@@ -600,12 +602,34 @@ fun SpritesAndSettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Custom Sprite Packs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "PKWalker ships with built-in procedural retro pixel sprites so no copyrighted assets are bundled. You can import a PNG or ZIP pack named by National Dex ID (e.g. 0025.png, 0906.png) and sync it straight to your Pixel Watch 3.",
+                        text = "PKWalker ships with built-in procedural retro pixel sprites so no copyrighted assets are bundled. You can import a PNG or ZIP pack with normal (0025.png) and shiny (0025_shiny.png) sprites and sync them cleanly to your watch.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text("Imported custom sprites: ${state.importedSpriteCount}", fontWeight = FontWeight.SemiBold)
-                    Button(onClick = onImportSpritePack) {
-                        Text("Import Sprite PNG / ZIP Pack")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onImportSpritePack,
+                            enabled = !spriteBusy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (spriteBusy) "Importing..." else "Import PNG / ZIP Pack",
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onClearCustomSprites,
+                            enabled = !spriteBusy && state.importedSpriteCount > 0,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Remove Custom Sprites", maxLines = 1)
+                        }
                     }
                 }
             }
@@ -628,7 +652,7 @@ fun SpritesAndSettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("About PKWalker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "PKWalker v1.1.0 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
+                        text = "PKWalker v1.1.5 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     OutlinedButton(onClick = onOpenSupportUrl) {
