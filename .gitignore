@@ -1,0 +1,40 @@
+# Gradle & Build outputs
+.gradle/
+build/
+*/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Android Studio / IntelliJ IDEA
+*.iml
+.idea/
+/local.properties
+
+# Signing keys & secrets
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~
+
+# Build & GitHub Release artifacts (upload via GitHub Releases, never commit binaries)
+releases/
+
+# Backups & personal Pokemon saves / payloads (never commit user saves)
+*.bak
+*.sav
+*.bnk
+*.pk[1-9]
+*.pb8
+*.pa8

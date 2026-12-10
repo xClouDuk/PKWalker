@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="450dp"
+    android:height="450dp"
+    android:viewportWidth="450"
+    android:viewportHeight="450">
+    <!-- Full-color Capsule bezel -->
+    <path
+        android:fillColor="#FFD32F2F"
+        android:pathData="M225,0 A225,225 0 0,1 450,225 L0,225 A225,225 0 0,1 225,0 Z" />
+    <path
+        android:fillColor="#FFF5F5F5"
+        android:pathData="M0,225 L450,225 A225,225 0 0,1 0,225 Z" />
+    <path
+        android:fillColor="#FF1A1C1E"
+        android:pathData="M0,212 L450,212 L450,238 L0,238 Z" />
+    <!-- Inner screen frame with crisp high-contrast pastel-mint GameBoy Color display -->
+    <path
+        android:fillColor="#FF1A1C1E"
+        android:pathData="M56,56 H394 A28,28 0 0,1 422,84 V366 A28,28 0 0,1 394,394 H56 A28,28 0 0,1 28,366 V84 A28,28 0 0,1 56,56 Z" />
+    <path
+        android:fillColor="#FFE3F2E6"
+        android:pathData="M70,70 H380 A16,16 0 0,1 396,86 V364 A16,16 0 0,1 380,380 H70 A16,16 0 0,1 54,364 V86 A16,16 0 0,1 70,70 Z" />
+    <!-- Subtle HUD divider lines -->
+    <path
+        android:fillColor="#FFB2DFDB"
+        android:pathData="M68,142 H382 V146 H68 Z M68,314 H382 V318 H68 Z" />
+</vector>

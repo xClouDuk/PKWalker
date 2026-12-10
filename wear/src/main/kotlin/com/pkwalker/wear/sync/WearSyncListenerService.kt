@@ -1,0 +1,92 @@
+package com.pkwalker.wear.sync
+
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.WeatherState
+import com.pkwalker.shared.sync.PkWalkerJson
+import com.pkwalker.shared.sync.SendPokemonCommand
+import com.pkwalker.shared.sync.WearSyncContract
+import com.pkwalker.wear.complication.ComplicationRefreshHelper
+import com.pkwalker.wear.data.WearSessionRepository
+import com.pkwalker.wear.graphics.PixelSpriteRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+class WearSyncListenerService : WearableListenerService() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onMessageReceived(messageEvent: MessageEvent) {
+        val repo = WearSessionRepository(applicationContext)
+        val raw = messageEvent.data.decodeToString()
+        scope.launch {
+            when (messageEvent.path) {
+                WearSyncContract.PATH_SEND_POKEMON -> {
+                    val cmd = PkWalkerJson.decode<SendPokemonCommand>(raw)
+                    repo.acceptIncomingPokemon(cmd)
+                }
+                WearSyncContract.PATH_THEME_UPDATE -> {
+                    val theme = runCatching { DisplayTheme.valueOf(raw) }.getOrNull()
+                    if (theme != null) repo.setTheme(theme)
+                }
+                WearSyncContract.PATH_WEATHER_UPDATE -> {
+                    val weather = PkWalkerJson.decode<WeatherState>(raw)
+                    repo.setWeather(weather)
+                }
+                WearSyncContract.PATH_COURSE_UPDATE -> {
+                    repo.setCourse(raw)
+                }
+                WearSyncContract.PATH_UNLOCK_ALL_COURSES -> {
+                    repo.setUnlockAllCourses(raw.toBoolean())
+                }
+            }
+        }
+    }
+
+    override fun onDataChanged(dataEvents: DataEventBuffer) {
+        val repo = WearSessionRepository(applicationContext)
+        val dataClient = Wearable.getDataClient(applicationContext)
+        dataEvents.forEach { event ->
+            if (event.type != DataEvent.TYPE_CHANGED) return@forEach
+            val path = event.dataItem.uri.path ?: return@forEach
+            val map = DataMapItem.fromDataItem(event.dataItem).dataMap
+
+            when (path) {
+                WearSyncContract.PATH_WEATHER_UPDATE -> {
+                    val json = map.getString(WearSyncContract.KEY_PAYLOAD_JSON) ?: return@forEach
+                    scope.launch {
+                        repo.setWeather(PkWalkerJson.decode(json))
+                    }
+                }
+                WearSyncContract.PATH_THEME_UPDATE -> {
+                    val name = map.getString(WearSyncContract.KEY_THEME_NAME) ?: return@forEach
+                    val theme = runCatching { DisplayTheme.valueOf(name) }.getOrNull() ?: return@forEach
+                    scope.launch { repo.setTheme(theme) }
+                }
+                WearSyncContract.PATH_SPRITE_ASSET -> {
+                    val dexId = map.getInt(WearSyncContract.KEY_SPRITE_DEX_ID, -1)
+                    val asset = map.getAsset(WearSyncContract.KEY_SPRITE_PNG_ASSET)
+                    if (dexId > 0 && asset != null) {
+                        scope.launch {
+                            val bytes = runCatching {
+                                dataClient.getFdForAsset(asset).await().inputStream.use { it.readBytes() }
+                            }.getOrNull()
+                            if (bytes != null) {
+                                PixelSpriteRenderer.saveCustomSpritePng(applicationContext, dexId, bytes)
+                                ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

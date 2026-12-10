@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PKWalker</string>
+    <string name="comp_pokemon_label">Partner Sprite</string>
+    <string name="comp_watts_label">PKWalker Watts</string>
+    <string name="comp_weather_label">PKWalker Weather</string>
+    <string name="comp_radar_label">PK Radar Quick Button</string>
+    <string name="comp_dowsing_label">Dowsing Quick Button</string>
+    <string name="comp_bag_label">Bag Quick Button</string>
+</resources>

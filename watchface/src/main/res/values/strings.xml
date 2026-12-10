@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_face_name">PKWalker</string>
+    <string name="config_theme_name">Display Style</string>
+    <string name="config_theme_color">Classic Capsule</string>
+    <string name="config_theme_lcd">4-Shade LCD</string>
+    <string name="slot_pokemon_name">Partner Sprite</string>
+    <string name="slot_watts_name">Watts Counter</string>
+    <string name="slot_weather_name">Weather Badge</string>
+    <string name="slot_radar_name">PK Radar Button</string>
+    <string name="slot_dowsing_name">Dowsing Button</string>
+    <string name="slot_bag_name">Bag &amp; Config Button</string>
+</resources>

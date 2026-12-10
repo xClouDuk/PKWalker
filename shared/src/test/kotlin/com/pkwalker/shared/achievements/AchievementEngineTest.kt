@@ -1,0 +1,75 @@
+package com.pkwalker.shared.achievements
+
+import com.pkwalker.shared.catalog.CourseCatalog
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AchievementEngineTest {
+
+    @Test
+    fun `evaluate unlocks steps, rare, legendary, bond hours, transfer, and watt-gated routes`() {
+        val metrics = AchievementMetrics(
+            lifetimeSteps = 5_200L,
+            lifetimeWatts = 260L,
+            totalCompanionSeconds = 10L * 3600L,
+            visitorsCaughtCount = 2,
+            rareVisitorsCaughtCount = 1,
+            legendaryCount = 1,
+            shinyCount = 1,
+            itemsFoundCount = 1,
+            giftsReceivedCount = 1,
+            transfersCompletedCount = 1,
+            parkResidentsCount = 5,
+            unlockedRouteIds = AchievementEngine.unlockedRouteIdsForWatts(260L, unlockAllCourses = false)
+        )
+
+        val result = AchievementEngine.evaluate(emptyMap(), metrics, nowEpochMs = 1_000_000L)
+        val unlockedIds = result.newlyUnlocked.map { it.id }.toSet()
+
+        assertTrue("first_steps" in unlockedIds)
+        assertTrue("trail_walker" in unlockedIds)
+        assertFalse("marathon_stride" in unlockedIds)
+        assertTrue("caught_rare" in unlockedIds)
+        assertTrue("caught_legendary" in unlockedIds)
+        assertTrue("sparkling_find" in unlockedIds)
+        assertTrue("bond_5h" in unlockedIds)
+        assertTrue("bond_10h" in unlockedIds)
+        assertFalse("bond_50h" in unlockedIds)
+        assertTrue("first_transfer" in unlockedIds)
+        assertTrue("park_curator" in unlockedIds)
+        assertTrue("route_unlock_rugged_road" in unlockedIds) // 50W
+        assertTrue("route_unlock_suburban_area" in unlockedIds) // 200W
+        assertFalse("route_unlock_dim_cave" in unlockedIds) // 350W
+    }
+
+    @Test
+    fun `mergeHubRecords keeps earliest unlock, max progress, and play games sync flag`() {
+        val phone = mapOf(
+            "first_steps" to AchievementProgressRecord("first_steps", 100L, unlockedAtEpochMs = 5000L, syncedToPlayGames = true),
+            "trail_walker" to AchievementProgressRecord("trail_walker", 1200L, unlockedAtEpochMs = null, syncedToPlayGames = false)
+        )
+        val watch = mapOf(
+            "first_steps" to AchievementProgressRecord("first_steps", 100L, unlockedAtEpochMs = 9000L, syncedToPlayGames = false),
+            "trail_walker" to AchievementProgressRecord("trail_walker", 5000L, unlockedAtEpochMs = 8000L, syncedToPlayGames = false)
+        )
+
+        val merged = AchievementEngine.mergeHubRecords(phone, watch)
+
+        assertEquals(5000L, merged["first_steps"]?.unlockedAtEpochMs)
+        assertTrue(merged["first_steps"]?.syncedToPlayGames == true)
+        assertEquals(5000L, merged["trail_walker"]?.currentProgress)
+        assertEquals(8000L, merged["trail_walker"]?.unlockedAtEpochMs)
+    }
+
+    @Test
+    fun `every watt-gated course has a corresponding route unlock achievement`() {
+        val gated = CourseCatalog.allCourses.filter { it.minWattsToUnlock > 0 }
+        gated.forEach { course ->
+            val def = AchievementCatalog.findById(AchievementCatalog.routeAchievementId(course.id))
+            assertTrue("Missing achievement for ${course.name}", def != null)
+            assertEquals(course.minWattsToUnlock.toLong(), def?.targetProgress)
+        }
+    }
+}

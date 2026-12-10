@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="450dp"
+    android:height="450dp"
+    android:viewportWidth="450"
+    android:viewportHeight="450">
+    <!-- Outer Capsule bezel -->
+    <path
+        android:fillColor="#FFD32F2F"
+        android:pathData="M225,5 A220,220 0 0,1 445,225 L5,225 A220,220 0 0,1 225,5 Z" />
+    <path
+        android:fillColor="#FFF5F5F5"
+        android:pathData="M5,225 L445,225 A220,220 0 0,1 5,225 Z" />
+    <path
+        android:fillColor="#FF1A1A1A"
+        android:pathData="M5,214 L445,214 L445,236 L5,236 Z" />
+    <!-- Inner LCD frame -->
+    <path
+        android:fillColor="#FF1E272E"
+        android:pathData="M62,62 H388 A24,24 0 0,1 412,86 V364 A24,24 0 0,1 388,388 H62 A24,24 0 0,1 38,364 V86 A24,24 0 0,1 62,62 Z" />
+    <path
+        android:fillColor="#FF9BBC0F"
+        android:pathData="M78,78 H372 A14,14 0 0,1 386,92 V358 A14,14 0 0,1 372,372 H78 A14,14 0 0,1 64,358 V92 A14,14 0 0,1 78,78 Z" />
+    <!-- Minimal Capsule silhouette center -->
+    <path
+        android:fillColor="#FF0F380F"
+        android:pathData="M225,180 A45,45 0 1,1 224.9,180 Z M188,221 H262 V229 H188 Z" />
+    <path
+        android:fillColor="#FF9BBC0F"
+        android:pathData="M225,211 A14,14 0 1,1 224.9,211 Z" />
+</vector>

@@ -1,0 +1,200 @@
+package com.pkwalker.shared.achievements
+
+import com.pkwalker.shared.catalog.CourseCatalog
+
+object AchievementCatalog {
+
+    val LEGENDARY_DEX_IDS: Set<Int> = buildSet {
+        addAll(144..146)
+        add(150); add(151)
+        addAll(243..245)
+        addAll(249..251)
+        addAll(377..386)
+        addAll(480..494)
+        addAll(638..649)
+        addAll(716..721)
+        addAll(785..809)
+        addAll(888..898)
+        addAll(1001..1025)
+    }
+
+    private val coreAchievements: List<AchievementDefinition> = listOf(
+        // Steps & Watts
+        AchievementDefinition(
+            id = "first_steps",
+            title = "First Stride",
+            description = "Walk 100 steps with a companion on your watch.",
+            category = AchievementCategory.STEPS,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 100L,
+            playGamesAchievementId = "pgs_pkwalker_first_steps"
+        ),
+        AchievementDefinition(
+            id = "trail_walker",
+            title = "Trail Walker",
+            description = "Reach 5,000 lifetime steps across your strolls.",
+            category = AchievementCategory.STEPS,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 5_000L,
+            playGamesAchievementId = "pgs_pkwalker_trail_walker"
+        ),
+        AchievementDefinition(
+            id = "marathon_stride",
+            title = "Marathon Stride",
+            description = "Reach 25,000 lifetime steps on PKWalker.",
+            category = AchievementCategory.STEPS,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 25_000L,
+            playGamesAchievementId = "pgs_pkwalker_marathon_stride"
+        ),
+        AchievementDefinition(
+            id = "watt_hoarder",
+            title = "Watt Collector",
+            description = "Accumulate 500 lifetime Watts.",
+            category = AchievementCategory.STEPS,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 500L,
+            playGamesAchievementId = "pgs_pkwalker_watt_collector"
+        ),
+
+        // Discovery
+        AchievementDefinition(
+            id = "first_visitor",
+            title = "New Trail Friend",
+            description = "Befriend your first wild visitor using PK Radar.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_first_visitor"
+        ),
+        AchievementDefinition(
+            id = "first_treasure",
+            title = "Treasure Hunter",
+            description = "Uncover your first item with Dowsing or a Gift.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_first_treasure"
+        ),
+        AchievementDefinition(
+            id = "caught_rare",
+            title = "Caught Something Rare",
+            description = "Befriend a rare high-step or sparkling visitor.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_caught_rare"
+        ),
+        AchievementDefinition(
+            id = "caught_legendary",
+            title = "Caught Something Legendary",
+            description = "Encounter or welcome a legendary/mythical companion.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.LEGENDARY,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_caught_legendary"
+        ),
+        AchievementDefinition(
+            id = "sparkling_find",
+            title = "Sparkling Find",
+            description = "Welcome a shiny companion into PKWalker.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.EPIC,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_sparkling_find"
+        ),
+        AchievementDefinition(
+            id = "thoughtful_gift",
+            title = "Thoughtful Companion",
+            description = "Receive a wake-up gift from your strolling partner.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_thoughtful_gift"
+        ),
+
+        // Companion Bond Hours (tracked in seconds: 5h, 10h, 50h, 100h)
+        AchievementDefinition(
+            id = "bond_5h",
+            title = "Afternoon Stroll",
+            description = "Spend 5 hours strolling alongside your companion.",
+            category = AchievementCategory.BOND,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 5L * 3600L,
+            playGamesAchievementId = "pgs_pkwalker_bond_5h"
+        ),
+        AchievementDefinition(
+            id = "bond_10h",
+            title = "Steady Companions",
+            description = "Spend 10 hours strolling alongside your companion.",
+            category = AchievementCategory.BOND,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 10L * 3600L,
+            playGamesAchievementId = "pgs_pkwalker_bond_10h"
+        ),
+        AchievementDefinition(
+            id = "bond_50h",
+            title = "Trusted Partners",
+            description = "Spend 50 hours strolling alongside your companion.",
+            category = AchievementCategory.BOND,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 50L * 3600L,
+            playGamesAchievementId = "pgs_pkwalker_bond_50h"
+        ),
+        AchievementDefinition(
+            id = "bond_100h",
+            title = "Inseparable Bond",
+            description = "Spend 100 hours strolling alongside your companion.",
+            category = AchievementCategory.BOND,
+            rarity = AchievementRarity.LEGENDARY,
+            targetProgress = 100L * 3600L,
+            playGamesAchievementId = "pgs_pkwalker_bond_100h"
+        ),
+
+        // Transfers & PKPark
+        AchievementDefinition(
+            id = "first_transfer",
+            title = "Bridge Builder",
+            description = "Complete your first transfer via Watch, PKForge, or Console FTP.",
+            category = AchievementCategory.TRANSFERS,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_first_transfer"
+        ),
+        AchievementDefinition(
+            id = "park_curator",
+            title = "PKPark Curator",
+            description = "Have 5 residents roaming together in PKPark.",
+            category = AchievementCategory.PARK,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 5L,
+            playGamesAchievementId = "pgs_pkwalker_park_curator"
+        )
+    )
+
+    private val routeUnlockAchievements: List<AchievementDefinition> = CourseCatalog.allCourses
+        .filter { it.minWattsToUnlock > 0 }
+        .map { course ->
+            val rarity = when {
+                course.minWattsToUnlock >= 5000 -> AchievementRarity.EPIC
+                course.minWattsToUnlock >= 1000 -> AchievementRarity.RARE
+                course.minWattsToUnlock >= 300 -> AchievementRarity.UNCOMMON
+                else -> AchievementRarity.COMMON
+            }
+            AchievementDefinition(
+                id = routeAchievementId(course.id),
+                title = "Route Unlocked: ${course.name}",
+                description = "Earn ${course.minWattsToUnlock} lifetime Watts to unlock ${course.name} (${course.regionTag}).",
+                category = AchievementCategory.ROUTES,
+                rarity = rarity,
+                targetProgress = course.minWattsToUnlock.toLong(),
+                playGamesAchievementId = "pgs_pkwalker_route_${course.id}"
+            )
+        }
+
+    val allAchievements: List<AchievementDefinition> = coreAchievements + routeUnlockAchievements
+
+    fun routeAchievementId(courseId: String): String = "route_unlock_$courseId"
+
+    fun findById(id: String): AchievementDefinition? = allAchievements.firstOrNull { it.id == id }
+}

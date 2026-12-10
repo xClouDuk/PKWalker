@@ -1,0 +1,646 @@
+package com.pkwalker.shared.engine
+
+import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.catalog.NationalDexCatalog
+import com.pkwalker.shared.model.Course
+import com.pkwalker.shared.model.PokemonType
+import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.WalkerItem
+import com.pkwalker.shared.model.WalkerMood
+import com.pkwalker.shared.model.WalkerPokemon
+import com.pkwalker.shared.model.WeatherCondition
+import com.pkwalker.shared.model.WeatherState
+import kotlin.math.abs
+import kotlin.random.Random
+
+data class StepUpdateResult(
+    val session: StrollSession,
+    val wattsGained: Int,
+    val xpGained: Long
+)
+
+sealed interface WakeGiftResult {
+    val session: StrollSession
+
+    data class ItemGift(
+        val item: WalkerItem,
+        val tableIndex: Int,
+        override val session: StrollSession
+    ) : WakeGiftResult
+
+    data class WattsGift(
+        val wattsAwarded: Int,
+        val fromFullBagFallback: Boolean,
+        override val session: StrollSession
+    ) : WakeGiftResult
+
+    data class BoredComment(
+        val message: String,
+        override val session: StrollSession
+    ) : WakeGiftResult
+
+    data class Cooldown(
+        val remainingMinutes: Int,
+        override val session: StrollSession
+    ) : WakeGiftResult
+
+    data class NoEvent(
+        override val session: StrollSession
+    ) : WakeGiftResult
+}
+
+enum class RadarBattleAction {
+    ATTACK,
+    EVADE,
+    THROW_BALL
+}
+
+data class PokeRadarBattleState(
+    val wildPokemon: WalkerPokemon,
+    val wildHp: Int = 4,
+    val maxWildHp: Int = 4,
+    val partnerHp: Int = 4,
+    val maxPartnerHp: Int = 4,
+    val weatherBoosted: Boolean = false,
+    val finished: Boolean = false,
+    val caught: Boolean = false,
+    val message: String = "A wild visitor appeared!"
+)
+
+sealed interface RadarStartResult {
+    data class Ready(
+        val updatedSession: StrollSession,
+        val targetPatchIndex: Int,
+        val battle: PokeRadarBattleState
+    ) : RadarStartResult
+
+    data class Unavailable(val reason: String) : RadarStartResult
+}
+
+data class DowsingState(
+    val patchCount: Int = 6,
+    val hiddenPatchIndex: Int,
+    val triesRemaining: Int = 2,
+    val candidateItem: WalkerItem,
+    val finished: Boolean = false,
+    val won: Boolean = false,
+    val feedback: String = "Select a grass patch!"
+)
+
+sealed interface DowsingStartResult {
+    data class Ready(
+        val updatedSession: StrollSession,
+        val state: DowsingState
+    ) : DowsingStartResult
+
+    data class Unavailable(val reason: String) : DowsingStartResult
+}
+
+data class StrollRewardSummary(
+    val updatedPartner: WalkerPokemon?,
+    val caughtVisitors: List<WalkerPokemon>,
+    val foundItems: List<WalkerItem>,
+    val stepsWalked: Int,
+    val xpApplied: Long,
+    val levelsGained: Int
+)
+
+object PkWalkerEngine {
+    const val STEPS_PER_WATT = 20
+    const val RADAR_COST_WATTS = 10
+    const val DOWSING_COST_WATTS = 3
+    const val MAX_CAUGHT_VISITORS = 3
+    const val MAX_FOUND_ITEMS = 3
+
+    const val ONE_HOUR_MS = 60L * 60L * 1000L
+    const val GIFT_TRIGGER_CHANCE_PERCENT = 40
+    const val FULL_BAG_GIFT_WATTS = 50
+    const val MIN_STEPS_FOR_ITEM_GIFT = 500
+    const val BORED_STEP_THRESHOLD = 50
+
+    const val SHINY_ODDS_BASE = 4096
+    const val SHINY_ODDS_HIGH_STEPS = 1024
+    const val SHINY_BOOST_STEP_THRESHOLD = 10_000
+
+    fun applySteps(
+        session: StrollSession,
+        deltaSteps: Int,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): StepUpdateResult {
+        if (deltaSteps <= 0) {
+            return StepUpdateResult(session = session, wattsGained = 0, xpGained = 0L)
+        }
+
+        val previousTotalForWatts = session.stepsThisStroll
+        val newStepsThisStroll = previousTotalForWatts + deltaSteps
+        val wattsBefore = previousTotalForWatts / STEPS_PER_WATT
+        val wattsAfter = newStepsThisStroll / STEPS_PER_WATT
+        val wattsGained = (wattsAfter - wattsBefore).coerceAtLeast(0)
+
+        val partner = session.activePokemon
+        val xpGained = if (partner != null) deltaSteps.toLong() else 0L
+        val newXpEarned = session.xpEarnedThisStroll + xpGained
+
+        val pendingLevels = if (partner != null) {
+            computePendingLevelUps(
+                partner = partner,
+                xpEarnedThisStroll = newXpEarned,
+                uncapped = session.uncappedXpMode
+            )
+        } else {
+            0
+        }
+
+        val hourBucket = nowEpochMs / ONE_HOUR_MS
+        val newHourSteps = if (session.currentHourBucket == hourBucket) {
+            session.stepsInCurrentHour + deltaSteps
+        } else {
+            deltaSteps
+        }
+        val startedAt = if (session.strollStartedAtEpochMs > 0L) session.strollStartedAtEpochMs else nowEpochMs
+
+        val weatherAligned = partner != null &&
+            session.weather.enabled &&
+            isWeatherAligned(session.weather, partner.types)
+
+        val newMood = when {
+            weatherAligned -> WalkerMood.ENERGETIC
+            deltaSteps >= 250 -> WalkerMood.HAPPY
+            newStepsThisStroll % 1000 < deltaSteps -> WalkerMood.CURIOUS
+            else -> session.mood
+        }
+
+        val eventMessage = when {
+            weatherAligned -> "${partner?.nickname ?: "Partner"} loves the ${session.weather.condition.label}!"
+            wattsGained > 0 -> "+$wattsGained W earned ($newStepsThisStroll steps)"
+            else -> session.lastEventText
+        }
+
+        // Friendship never increases mid-stroll (only when returning from a stroll).
+        val updated = session.copy(
+            stepsThisStroll = newStepsThisStroll,
+            totalStepsToday = session.totalStepsToday + deltaSteps,
+            lifetimeSteps = session.lifetimeSteps + deltaSteps,
+            watts = session.watts + wattsGained,
+            lifetimeWatts = session.lifetimeWatts + wattsGained,
+            xpEarnedThisStroll = newXpEarned,
+            pendingLevelUps = pendingLevels,
+            mood = newMood,
+            lastEventText = eventMessage,
+            strollStartedAtEpochMs = startedAt,
+            currentHourBucket = hourBucket,
+            stepsInCurrentHour = newHourSteps,
+            updatedAtEpochMs = nowEpochMs
+        )
+
+        return StepUpdateResult(
+            session = updated,
+            wattsGained = wattsGained,
+            xpGained = xpGained
+        )
+    }
+
+    /**
+     * Evaluates the authentic wake-up Gift / Bored mechanic:
+     * - Enforces a 60-minute cooldown since the last gift or bored comment.
+     * - Has a 40% chance of triggering when woken.
+     * - If >= 500 steps in the current hour: gifts an item from index 0..8 of the current route's
+     *   10-item table (sorted descending by step requirement; index 9 is never gifted; Dowsing
+     *   step thresholds are ignored). If the player already holds 3 items, awards +50 Watts instead.
+     * - Otherwise checks partner friendship (>= 250 -> 50W, >= 200 -> 30W, >= 150 -> 20W,
+     *   >= 100 -> 10W; wild-caught visitors have 70 friendship so they do not qualify).
+     * - If strolling >= 1 hour and < 50 steps in the current hour (and no friendship gift),
+     *   triggers a bored comment and applies the 60-minute cooldown.
+     */
+    fun evaluateWakeGift(
+        session: StrollSession,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        rng: Random = Random.Default
+    ): WakeGiftResult {
+        val partner = session.activePokemon ?: return WakeGiftResult.NoEvent(session)
+
+        if (session.lastGiftOrBoredEpochMs > 0L) {
+            val elapsed = nowEpochMs - session.lastGiftOrBoredEpochMs
+            if (elapsed in 0 until ONE_HOUR_MS) {
+                val remainingMin = (((ONE_HOUR_MS - elapsed) + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+                return WakeGiftResult.Cooldown(remainingMin, session)
+            }
+        }
+
+        if (rng.nextInt(100) >= GIFT_TRIGGER_CHANCE_PERCENT) {
+            return WakeGiftResult.NoEvent(session)
+        }
+
+        val currentBucket = nowEpochMs / ONE_HOUR_MS
+        val stepsThisHour = if (session.currentHourBucket == currentBucket) session.stepsInCurrentHour else 0
+        val strolledAtLeastHour = session.strollStartedAtEpochMs > 0L &&
+            (nowEpochMs - session.strollStartedAtEpochMs) >= ONE_HOUR_MS
+
+        if (stepsThisHour >= MIN_STEPS_FOR_ITEM_GIFT) {
+            if (session.foundItems.size >= MAX_FOUND_ITEMS) {
+                val msg = "Bag full! ${partner.nickname} gave +$FULL_BAG_GIFT_WATTS W!"
+                val updated = session.copy(
+                    watts = session.watts + FULL_BAG_GIFT_WATTS,
+                    lifetimeWatts = session.lifetimeWatts + FULL_BAG_GIFT_WATTS,
+                    lastGiftOrBoredEpochMs = nowEpochMs,
+                    lastGiftSummary = msg,
+                    mood = WalkerMood.HAPPY,
+                    lastEventText = msg,
+                    updatedAtEpochMs = nowEpochMs
+                )
+                return WakeGiftResult.WattsGift(FULL_BAG_GIFT_WATTS, fromFullBagFallback = true, updated)
+            }
+
+            val course = CourseCatalog.findById(session.courseId)
+            val orderedTable = course.itemPool.sortedByDescending { it.minSteps }
+            val index = giftTableIndexForHourlySteps(stepsThisHour)
+                .coerceIn(0, (orderedTable.size - 2).coerceAtLeast(0)) // index 9 (last) never gifted
+            val drop = orderedTable[index]
+            val giftedItem = WalkerItem(drop.itemId, drop.name, drop.category, 1)
+            val msg = "${partner.nickname} gifted ${giftedItem.name}!"
+            val updated = session.copy(
+                foundItems = session.foundItems + giftedItem,
+                lastGiftOrBoredEpochMs = nowEpochMs,
+                lastGiftSummary = msg,
+                mood = WalkerMood.HAPPY,
+                lastEventText = msg,
+                updatedAtEpochMs = nowEpochMs
+            )
+            return WakeGiftResult.ItemGift(giftedItem, index, updated)
+        }
+
+        // Under 500 steps this hour -> check friendship thresholds (>= 100) before bored comment
+        val friendshipWatts = wattsForFriendship(partner.friendship)
+        if (friendshipWatts > 0) {
+            val msg = "${partner.nickname} shared +$friendshipWatts W!"
+            val updated = session.copy(
+                watts = session.watts + friendshipWatts,
+                lifetimeWatts = session.lifetimeWatts + friendshipWatts,
+                lastGiftOrBoredEpochMs = nowEpochMs,
+                lastGiftSummary = msg,
+                mood = WalkerMood.HAPPY,
+                lastEventText = msg,
+                updatedAtEpochMs = nowEpochMs
+            )
+            return WakeGiftResult.WattsGift(friendshipWatts, fromFullBagFallback = false, updated)
+        }
+
+        if (strolledAtLeastHour && stepsThisHour < BORED_STEP_THRESHOLD) {
+            val msg = "${partner.nickname} looks bored..."
+            val updated = session.copy(
+                lastGiftOrBoredEpochMs = nowEpochMs,
+                lastGiftSummary = msg,
+                mood = WalkerMood.SLEEPY,
+                lastEventText = msg,
+                updatedAtEpochMs = nowEpochMs
+            )
+            return WakeGiftResult.BoredComment(msg, updated)
+        }
+
+        return WakeGiftResult.NoEvent(session)
+    }
+
+    fun giftTableIndexForHourlySteps(stepsInCurrentHour: Int): Int = when {
+        stepsInCurrentHour >= 5000 -> 0
+        stepsInCurrentHour >= 4000 -> 1
+        stepsInCurrentHour >= 3000 -> 2
+        stepsInCurrentHour >= 2500 -> 3
+        stepsInCurrentHour >= 2000 -> 4
+        stepsInCurrentHour >= 1500 -> 5
+        stepsInCurrentHour >= 1000 -> 6
+        stepsInCurrentHour >= 750 -> 7
+        else -> 8
+    }
+
+    fun wattsForFriendship(friendship: Int): Int = when {
+        friendship >= 250 -> 50
+        friendship >= 200 -> 30
+        friendship >= 150 -> 20
+        friendship >= 100 -> 10
+        else -> 0
+    }
+
+    fun startPokeRadar(
+        session: StrollSession,
+        rng: Random = Random.Default
+    ): RadarStartResult {
+        if (session.watts < RADAR_COST_WATTS) {
+            return RadarStartResult.Unavailable("Need $RADAR_COST_WATTS W for PK Radar.")
+        }
+        if (session.caughtVisitors.size >= MAX_CAUGHT_VISITORS) {
+            return RadarStartResult.Unavailable("Visitor slots full (max $MAX_CAUGHT_VISITORS). Return stroll first.")
+        }
+
+        val course = CourseCatalog.findById(session.courseId)
+        val encounter = pickWeightedEncounter(course, session.stepsThisStroll, session.weather, rng)
+        val shinyDenominator = if (session.stepsThisStroll >= SHINY_BOOST_STEP_THRESHOLD) {
+            SHINY_ODDS_HIGH_STEPS
+        } else {
+            SHINY_ODDS_BASE
+        }
+        val shinyRoll = rng.nextInt(shinyDenominator) == 0
+        // Wild visitors caught on a route always join with 70 friendship.
+        val wild = NationalDexCatalog.createPokemon(
+            dexNumber = encounter.speciesId,
+            level = encounter.level,
+            isShiny = shinyRoll,
+            source = "PK Radar (${course.name})"
+        ).copy(friendship = 70)
+        val weatherBoosted = session.weather.enabled && isWeatherAligned(session.weather, wild.types)
+        val shinyPrefix = if (shinyRoll) "★ Sparkling " else ""
+
+        val updatedSession = session.copy(
+            watts = session.watts - RADAR_COST_WATTS,
+            mood = WalkerMood.CURIOUS,
+            lastEventText = "Spotted ${if (shinyRoll) "★ shiny " else "wild "}${wild.speciesName}!"
+        )
+
+        return RadarStartResult.Ready(
+            updatedSession = updatedSession,
+            targetPatchIndex = rng.nextInt(4),
+            battle = PokeRadarBattleState(
+                wildPokemon = wild,
+                weatherBoosted = weatherBoosted,
+                message = if (weatherBoosted) {
+                    "${shinyPrefix}${wild.speciesName} boosted by ${session.weather.condition.label}!"
+                } else {
+                    "${shinyPrefix}Wild ${wild.speciesName} (Lv.${wild.level}) appeared!"
+                }
+            )
+        )
+    }
+
+    fun stepRadarBattle(
+        state: PokeRadarBattleState,
+        action: RadarBattleAction,
+        rng: Random = Random.Default
+    ): PokeRadarBattleState {
+        if (state.finished) return state
+
+        return when (action) {
+            RadarBattleAction.ATTACK -> {
+                val wildAttacks = rng.nextInt(100) < 60
+                val newWildHp = (state.wildHp - 1).coerceAtLeast(0)
+                val newPartnerHp = if (wildAttacks) (state.partnerHp - 1).coerceAtLeast(0) else state.partnerHp
+                when {
+                    newWildHp == 0 -> state.copy(
+                        wildHp = 0,
+                        partnerHp = newPartnerHp,
+                        finished = true,
+                        caught = false,
+                        message = "Wild ${state.wildPokemon.speciesName} fainted!"
+                    )
+                    newPartnerHp == 0 -> state.copy(
+                        wildHp = newWildHp,
+                        partnerHp = 0,
+                        finished = true,
+                        caught = false,
+                        message = "Partner got tired! Wild ${state.wildPokemon.speciesName} fled."
+                    )
+                    else -> state.copy(
+                        wildHp = newWildHp,
+                        partnerHp = newPartnerHp,
+                        message = "Hit ${state.wildPokemon.speciesName}! HP $newWildHp/${state.maxWildHp}"
+                    )
+                }
+            }
+
+            RadarBattleAction.EVADE -> {
+                val wildCritChance = rng.nextInt(100) < 35
+                if (wildCritChance) {
+                    val newWildHp = (state.wildHp - 2).coerceAtLeast(0)
+                    if (newWildHp == 0) {
+                        state.copy(
+                            wildHp = 0,
+                            finished = true,
+                            caught = false,
+                            message = "Countered! Wild ${state.wildPokemon.speciesName} fainted."
+                        )
+                    } else {
+                        state.copy(
+                            wildHp = newWildHp,
+                            message = "Dodged & countered! Wild HP $newWildHp/${state.maxWildHp}"
+                        )
+                    }
+                } else {
+                    state.copy(message = "Evaded safely! Ready to catch.")
+                }
+            }
+
+            RadarBattleAction.THROW_BALL -> {
+                val hpFactor = (state.maxWildHp - state.wildHp + 1) * 20
+                val weatherBonus = if (state.weatherBoosted) 10 else 0
+                val catchRate = (35 + hpFactor + weatherBonus).coerceAtMost(95)
+                val caught = rng.nextInt(100) < catchRate
+                if (caught) {
+                    state.copy(
+                        finished = true,
+                        caught = true,
+                        message = "Gotcha! ${state.wildPokemon.speciesName} joined!"
+                    )
+                } else {
+                    val flee = rng.nextInt(100) < 30
+                    if (flee) {
+                        state.copy(
+                            finished = true,
+                            caught = false,
+                            message = "Oh no! ${state.wildPokemon.speciesName} broke free & fled!"
+                        )
+                    } else {
+                        state.copy(
+                            message = "${state.wildPokemon.speciesName} broke free! Try weakening it."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun commitCaughtVisitor(session: StrollSession, visitor: WalkerPokemon): StrollSession {
+        if (session.caughtVisitors.size >= MAX_CAUGHT_VISITORS) return session
+        return session.copy(
+            caughtVisitors = session.caughtVisitors + visitor.copy(friendship = 70),
+            mood = WalkerMood.HAPPY,
+            lastEventText = "Befriended ${visitor.speciesName}!"
+        )
+    }
+
+    fun startDowsing(
+        session: StrollSession,
+        rng: Random = Random.Default
+    ): DowsingStartResult {
+        if (session.watts < DOWSING_COST_WATTS) {
+            return DowsingStartResult.Unavailable("Need $DOWSING_COST_WATTS W for Dowsing.")
+        }
+        if (session.foundItems.size >= MAX_FOUND_ITEMS) {
+            return DowsingStartResult.Unavailable("Item bag full (max $MAX_FOUND_ITEMS). Return stroll first.")
+        }
+
+        val course = CourseCatalog.findById(session.courseId)
+        val drop = pickWeightedItem(course, session.stepsThisStroll, rng)
+        val item = WalkerItem(drop.itemId, drop.name, drop.category, 1)
+        val updated = session.copy(
+            watts = session.watts - DOWSING_COST_WATTS,
+            mood = WalkerMood.CURIOUS,
+            lastEventText = "Dowsing for treasure..."
+        )
+
+        return DowsingStartResult.Ready(
+            updatedSession = updated,
+            state = DowsingState(
+                hiddenPatchIndex = rng.nextInt(6),
+                candidateItem = item
+            )
+        )
+    }
+
+    fun probeDowsingPatch(state: DowsingState, chosenIndex: Int): DowsingState {
+        if (state.finished || state.triesRemaining <= 0) return state
+
+        if (chosenIndex == state.hiddenPatchIndex) {
+            return state.copy(
+                finished = true,
+                won = true,
+                triesRemaining = state.triesRemaining - 1,
+                feedback = "Found ${state.candidateItem.name}!"
+            )
+        }
+
+        val remaining = state.triesRemaining - 1
+        if (remaining <= 0) {
+            return state.copy(
+                finished = true,
+                won = false,
+                triesRemaining = 0,
+                feedback = "Nothing found this time."
+            )
+        }
+
+        val distance = abs(chosenIndex - state.hiddenPatchIndex)
+        val hint = if (distance == 1) "It's near!" else "It's far away..."
+        return state.copy(
+            triesRemaining = remaining,
+            feedback = hint
+        )
+    }
+
+    fun commitFoundItem(session: StrollSession, item: WalkerItem): StrollSession {
+        if (session.foundItems.size >= MAX_FOUND_ITEMS) return session
+        return session.copy(
+            foundItems = session.foundItems + item,
+            mood = WalkerMood.HAPPY,
+            lastEventText = "Found ${item.name}!"
+        )
+    }
+
+    fun completeStroll(session: StrollSession): StrollRewardSummary {
+        val partner = session.activePokemon
+        val levelsApplied: Int
+        val updatedPartner: WalkerPokemon?
+
+        if (partner != null) {
+            val meta = NationalDexCatalog.lookup(partner.speciesId)
+            val maxAllowedLevel = if (session.uncappedXpMode) 100 else (partner.level + 1).coerceAtMost(100)
+            val totalExp = partner.experience + session.xpEarnedThisStroll
+            var computedLevel = partner.level
+            while (computedLevel < maxAllowedLevel &&
+                totalExp >= NationalDexCatalog.expForLevel(computedLevel + 1, meta.growthRate)
+            ) {
+                computedLevel++
+            }
+            val cappedExp = if (!session.uncappedXpMode && computedLevel >= maxAllowedLevel) {
+                val nextCeiling = NationalDexCatalog.expForLevel((maxAllowedLevel + 1).coerceAtMost(100), meta.growthRate)
+                totalExp.coerceAtMost((nextCeiling - 1L).coerceAtLeast(partner.experience))
+            } else {
+                totalExp
+            }
+            levelsApplied = (computedLevel - partner.level).coerceAtLeast(0)
+            // Friendship increases only when returning from a stroll.
+            val friendshipGain = (session.stepsThisStroll / 500).coerceIn(0, 40)
+            updatedPartner = partner.copy(
+                level = computedLevel,
+                experience = cappedExp,
+                friendship = (partner.friendship + friendshipGain).coerceAtMost(255)
+            )
+        } else {
+            levelsApplied = 0
+            updatedPartner = null
+        }
+
+        return StrollRewardSummary(
+            updatedPartner = updatedPartner,
+            caughtVisitors = session.caughtVisitors,
+            foundItems = session.foundItems,
+            stepsWalked = session.stepsThisStroll,
+            xpApplied = session.xpEarnedThisStroll,
+            levelsGained = levelsApplied
+        )
+    }
+
+    fun isWeatherAligned(weather: WeatherState, types: List<PokemonType>): Boolean {
+        if (!weather.enabled) return false
+        val favoredTypes = when (weather.condition) {
+            WeatherCondition.CLEAR -> setOf(PokemonType.FIRE, PokemonType.GRASS, PokemonType.GROUND)
+            WeatherCondition.CLOUDY -> setOf(PokemonType.NORMAL, PokemonType.FAIRY, PokemonType.FIGHTING)
+            WeatherCondition.RAIN -> setOf(PokemonType.WATER, PokemonType.ELECTRIC, PokemonType.BUG)
+            WeatherCondition.STORM -> setOf(PokemonType.ELECTRIC, PokemonType.DRAGON, PokemonType.FLYING)
+            WeatherCondition.SNOW -> setOf(PokemonType.ICE, PokemonType.STEEL)
+            WeatherCondition.FOG -> setOf(PokemonType.GHOST, PokemonType.DARK, PokemonType.PSYCHIC)
+            WeatherCondition.NIGHT_CLEAR -> setOf(PokemonType.DARK, PokemonType.GHOST, PokemonType.PSYCHIC)
+        }
+        return types.any { it in favoredTypes }
+    }
+
+    private fun computePendingLevelUps(
+        partner: WalkerPokemon,
+        xpEarnedThisStroll: Long,
+        uncapped: Boolean
+    ): Int {
+        val meta = NationalDexCatalog.lookup(partner.speciesId)
+        val totalExp = partner.experience + xpEarnedThisStroll
+        var level = partner.level
+        val cap = if (uncapped) 100 else (partner.level + 1).coerceAtMost(100)
+        while (level < cap && totalExp >= NationalDexCatalog.expForLevel(level + 1, meta.growthRate)) {
+            level++
+        }
+        return (level - partner.level).coerceAtLeast(0)
+    }
+
+    private fun pickWeightedEncounter(
+        course: Course,
+        steps: Int,
+        weather: WeatherState,
+        rng: Random
+    ) = run {
+        val eligible = course.wildPool.filter { steps >= it.minSteps }
+            .ifEmpty { course.wildPool }
+        val weighted = eligible.map { enc ->
+            val meta = NationalDexCatalog.lookup(enc.speciesId)
+            val bonus = if (weather.enabled && isWeatherAligned(weather, meta.types)) 10 else 0
+            enc to (enc.weight + bonus)
+        }
+        val total = weighted.sumOf { it.second }.coerceAtLeast(1)
+        var roll = rng.nextInt(total)
+        for ((enc, w) in weighted) {
+            roll -= w
+            if (roll < 0) return@run enc
+        }
+        eligible.first()
+    }
+
+    private fun pickWeightedItem(
+        course: Course,
+        steps: Int,
+        rng: Random
+    ) = run {
+        val eligible = course.itemPool.filter { steps >= it.minSteps }
+            .ifEmpty { course.itemPool }
+        val total = eligible.sumOf { it.weight }.coerceAtLeast(1)
+        var roll = rng.nextInt(total)
+        for (drop in eligible) {
+            roll -= drop.weight
+            if (roll < 0) return@run drop
+        }
+        eligible.first()
+    }
+}

@@ -1,0 +1,491 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WatchFace width="450" height="450" clipShape="CIRCLE">
+    <UserConfigurations>
+        <ListConfiguration
+            id="theme_mode"
+            displayName="@string/config_theme_name"
+            defaultValue="classic_shell">
+            <ListOption
+                id="classic_shell"
+                displayName="@string/config_theme_color" />
+            <ListOption
+                id="lcd_mono"
+                displayName="@string/config_theme_lcd" />
+        </ListConfiguration>
+    </UserConfigurations>
+
+    <Scene backgroundColor="#FF000000">
+        <!-- ================================================================ -->
+        <!-- ACTIVE HARDWARE SHELLS (completely hidden in Always-On Display)  -->
+        <!-- ================================================================ -->
+        <ListConfiguration id="theme_mode">
+            <ListOption id="classic_shell">
+                <PartDraw x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Ellipse x="0" y="0" width="450" height="450">
+                        <Fill color="#FFF4F4F4" />
+                    </Ellipse>
+                    <Arc centerX="225" centerY="225" width="450" height="450" startAngle="270" endAngle="90" direction="CLOCKWISE">
+                        <Stroke color="#FFE53935" thickness="225" />
+                    </Arc>
+                    <Arc centerX="225" centerY="225" width="388" height="388" startAngle="294" endAngle="328" direction="CLOCKWISE">
+                        <Stroke color="#80FFFFFF" thickness="14" cap="ROUND" />
+                    </Arc>
+                    <Rectangle x="0" y="206" width="450" height="34">
+                        <Fill color="#FF1B1E23" />
+                    </Rectangle>
+                    <RoundRectangle x="68" y="80" width="314" height="214" cornerRadiusX="22" cornerRadiusY="22">
+                        <Fill color="#FF111315" />
+                    </RoundRectangle>
+                    <RoundRectangle x="78" y="90" width="294" height="194" cornerRadiusX="14" cornerRadiusY="14">
+                        <Fill color="#FFD0D4C2" />
+                    </RoundRectangle>
+                    <Rectangle x="88" y="130" width="274" height="2">
+                        <Fill color="#FFA8AE9A" />
+                    </Rectangle>
+                    <Rectangle x="88" y="242" width="274" height="2">
+                        <Fill color="#FFA8AE9A" />
+                    </Rectangle>
+                    <Ellipse x="96" y="312" width="64" height="64">
+                        <Fill color="#FFECEFF1" />
+                    </Ellipse>
+                    <Ellipse x="96" y="312" width="64" height="64">
+                        <Stroke color="#FFB0BEC5" thickness="3" />
+                    </Ellipse>
+                    <Ellipse x="187" y="322" width="76" height="76">
+                        <Fill color="#FFECEFF1" />
+                    </Ellipse>
+                    <Ellipse x="187" y="322" width="76" height="76">
+                        <Stroke color="#FFB0BEC5" thickness="3.5" />
+                    </Ellipse>
+                    <Ellipse x="290" y="312" width="64" height="64">
+                        <Fill color="#FFECEFF1" />
+                    </Ellipse>
+                    <Ellipse x="290" y="312" width="64" height="64">
+                        <Stroke color="#FFB0BEC5" thickness="3" />
+                    </Ellipse>
+                </PartDraw>
+            </ListOption>
+
+            <ListOption id="lcd_mono">
+                <PartDraw x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Ellipse x="0" y="0" width="450" height="450">
+                        <Fill color="#FF306230" />
+                    </Ellipse>
+                    <RoundRectangle x="68" y="80" width="314" height="214" cornerRadiusX="22" cornerRadiusY="22">
+                        <Fill color="#FF0F380F" />
+                    </RoundRectangle>
+                    <RoundRectangle x="78" y="90" width="294" height="194" cornerRadiusX="14" cornerRadiusY="14">
+                        <Fill color="#FF9BBC0F" />
+                    </RoundRectangle>
+                    <Rectangle x="88" y="130" width="274" height="2">
+                        <Fill color="#FF8BAC0F" />
+                    </Rectangle>
+                    <Rectangle x="88" y="242" width="274" height="2">
+                        <Fill color="#FF8BAC0F" />
+                    </Rectangle>
+                    <Ellipse x="96" y="312" width="64" height="64">
+                        <Fill color="#FF8BAC0F" />
+                    </Ellipse>
+                    <Ellipse x="96" y="312" width="64" height="64">
+                        <Stroke color="#FF0F380F" thickness="3" />
+                    </Ellipse>
+                    <Ellipse x="187" y="322" width="76" height="76">
+                        <Fill color="#FF8BAC0F" />
+                    </Ellipse>
+                    <Ellipse x="187" y="322" width="76" height="76">
+                        <Stroke color="#FF0F380F" thickness="3.5" />
+                    </Ellipse>
+                    <Ellipse x="290" y="312" width="64" height="64">
+                        <Fill color="#FF8BAC0F" />
+                    </Ellipse>
+                    <Ellipse x="290" y="312" width="64" height="64">
+                        <Stroke color="#FF0F380F" thickness="3" />
+                    </Ellipse>
+                </PartDraw>
+            </ListOption>
+        </ListConfiguration>
+
+        <!-- ================================================================ -->
+        <!-- TOP DOME: DIGITAL TIME (Active: on dome | AOD: crisp floating)   -->
+        <!-- ================================================================ -->
+        <DigitalClock x="130" y="24" width="190" height="52" alpha="255">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <TimeText
+                format="hh:mm"
+                hourFormat="SYNC_TO_DEVICE"
+                align="CENTER"
+                x="0"
+                y="0"
+                width="190"
+                height="52">
+                <Font family="SYNC_TO_DEVICE" size="40" weight="BOLD" color="#FFFFFFFF" />
+            </TimeText>
+        </DigitalClock>
+
+        <DigitalClock x="115" y="42" width="220" height="56" alpha="0">
+            <Variant mode="AMBIENT" target="alpha" value="255" />
+            <TimeText
+                format="hh:mm"
+                hourFormat="SYNC_TO_DEVICE"
+                align="CENTER"
+                x="0"
+                y="0"
+                width="220"
+                height="56">
+                <Font family="SYNC_TO_DEVICE" size="44" weight="BOLD" color="#FFE8F5E9" />
+            </TimeText>
+        </DigitalClock>
+
+        <!-- ================================================================ -->
+        <!-- TOP METRICS: BATTERY % + WEATHER COMPLICATION (Aligned in AOD)   -->
+        <!-- ================================================================ -->
+        <PartText x="92" y="98" width="128" height="32" alpha="255">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Text align="START" ellipsis="TRUE">
+                <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FF1B1F1B">
+                    <Template>BAT %s%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <PartText x="92" y="98" width="128" height="32" alpha="0">
+            <Variant mode="AMBIENT" target="alpha" value="220" />
+            <Text align="START" ellipsis="TRUE">
+                <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FFB0BEC5">
+                    <Template>BAT %s%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- Slot 3: Weather Badge (y=0 inside slot for both Active and AOD so never clipped) -->
+        <ComplicationSlot
+            slotId="3"
+            name="@string/slot_weather_name"
+            x="226"
+            y="98"
+            width="132"
+            height="32"
+            supportedTypes="SHORT_TEXT"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="132" height="32" />
+            <DefaultProviderPolicy
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.WeatherComplicationService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="132" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="END" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="18" weight="BOLD" color="#FF2F3B2F">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="0" width="132" height="32" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="220" />
+                    <Text align="END" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="18" weight="BOLD" color="#FFB0BEC5">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartText x="0" y="0" width="132" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="END">
+                        <Font family="SYNC_TO_DEVICE" size="16" weight="MEDIUM" color="#FF4E5B4E">WX OFF</Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- ================================================================ -->
+        <!-- CENTER STAGE: LIVING BOUNCING PARTNER SPRITE (Slot 1)            -->
+        <!-- Auto-binds via SMALL_IMAGE primaryProviderType                   -->
+        <!-- ================================================================ -->
+        <ComplicationSlot
+            slotId="1"
+            name="@string/slot_pokemon_name"
+            x="150"
+            y="134"
+            width="150"
+            height="106"
+            supportedTypes="SMALL_IMAGE PHOTO_IMAGE"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="150" height="106" />
+            <DefaultProviderPolicy
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.PokemonSpriteComplicationService"
+                primaryProviderType="SMALL_IMAGE"
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="SMALL_IMAGE" />
+            <Complication type="SMALL_IMAGE">
+                <PartImage x="22" y="4" width="106" height="98" alpha="255">
+                    <Transform target="y" value="8 - (10 * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)) * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)))" />
+                    <Transform target="x" value="22 + (8 * sin((([SECOND] * 1000 + [MILLISECOND]) / 720.0)))" />
+                    <Transform target="scaleY" value="0.94 + (0.10 * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)) * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)))" />
+                    <Transform target="scaleX" value="1.05 - (0.08 * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)) * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)))" />
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                </PartImage>
+                <PartImage x="22" y="4" width="106" height="98" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                    <Image resource="[COMPLICATION.SMALL_IMAGE_AMBIENT]" />
+                </PartImage>
+            </Complication>
+            <Complication type="PHOTO_IMAGE">
+                <PartImage x="22" y="4" width="106" height="98">
+                    <Transform target="y" value="8 - (10 * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)) * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)))" />
+                    <Transform target="x" value="22 + (8 * sin((([SECOND] * 1000 + [MILLISECOND]) / 720.0)))" />
+                    <Transform target="scaleY" value="0.94 + (0.10 * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)) * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)))" />
+                    <Transform target="scaleX" value="1.05 - (0.08 * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)) * sin((([SECOND] * 1000 + [MILLISECOND]) / 180.0)))" />
+                    <Variant mode="AMBIENT" target="y" value="4" />
+                    <Variant mode="AMBIENT" target="x" value="22" />
+                    <Variant mode="AMBIENT" target="scaleX" value="1.0" />
+                    <Variant mode="AMBIENT" target="scaleY" value="1.0" />
+                    <Image resource="[COMPLICATION.PHOTO_IMAGE]" />
+                </PartImage>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartDraw x="35" y="13" width="80" height="80" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Ellipse x="4" y="4" width="72" height="72">
+                        <Stroke color="#FF1B1F1B" thickness="5" />
+                    </Ellipse>
+                    <Rectangle x="4" y="38" width="72" height="5">
+                        <Fill color="#FF1B1F1B" />
+                    </Rectangle>
+                    <Ellipse x="29" y="29" width="22" height="22">
+                        <Fill color="#FFD0D4C2" />
+                    </Ellipse>
+                    <Ellipse x="29" y="29" width="22" height="22">
+                        <Stroke color="#FF1B1F1B" thickness="4" />
+                    </Ellipse>
+                </PartDraw>
+                <PartDraw x="35" y="13" width="80" height="80" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="230" />
+                    <Ellipse x="4" y="4" width="72" height="72">
+                        <Stroke color="#FFA5D6A7" thickness="4" />
+                    </Ellipse>
+                    <Rectangle x="4" y="38" width="72" height="4">
+                        <Fill color="#FFA5D6A7" />
+                    </Rectangle>
+                    <Ellipse x="30" y="30" width="20" height="20">
+                        <Fill color="#FF000000" />
+                    </Ellipse>
+                    <Ellipse x="30" y="30" width="20" height="20">
+                        <Stroke color="#FFA5D6A7" thickness="3" />
+                    </Ellipse>
+                </PartDraw>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- ================================================================ -->
+        <!-- BOTTOM METRICS: TRACKED STEPS + WATTS COMPLICATION               -->
+        <!-- ================================================================ -->
+        <PartText x="92" y="250" width="144" height="32" alpha="255">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Text align="START" ellipsis="TRUE">
+                <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FF1B1F1B">
+                    <Template>%s STP<Parameter expression="[STEP_COUNT]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <PartText x="92" y="250" width="144" height="32" alpha="0">
+            <Variant mode="AMBIENT" target="alpha" value="255" />
+            <Text align="START" ellipsis="TRUE">
+                <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFE8F5E9">
+                    <Template>%s STP<Parameter expression="[STEP_COUNT]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- Slot 2: Watts Counter (y=0 inside slot for both Active and AOD so never clipped) -->
+        <ComplicationSlot
+            slotId="2"
+            name="@string/slot_watts_name"
+            x="236"
+            y="250"
+            width="122"
+            height="32"
+            supportedTypes="SHORT_TEXT"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="122" height="32" />
+            <DefaultProviderPolicy
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.WattsComplicationService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="122" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="END" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FF1B1F1B">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="0" width="122" height="32" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="255" />
+                    <Text align="END" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFA5D6A7">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartText x="0" y="0" width="122" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="END">
+                        <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FF2F3B2F">0W</Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- Clean Minimal AOD footer label -->
+        <PartText x="135" y="302" width="180" height="22" alpha="0">
+            <Variant mode="AMBIENT" target="alpha" value="200" />
+            <Text align="CENTER">
+                <Font family="SYNC_TO_DEVICE" size="13" weight="BOLD" color="#FF607D8B">PKWALKER</Font>
+            </Text>
+        </PartText>
+
+        <!-- ================================================================ -->
+        <!-- 3 PERMANENT HARDWARE BUTTON SLOTS ON WATCH FACE (Active-Only)    -->
+        <!-- ================================================================ -->
+        <ComplicationSlot
+            slotId="4"
+            name="@string/slot_radar_name"
+            x="96"
+            y="312"
+            width="64"
+            height="64"
+            supportedTypes="SHORT_TEXT"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="64" height="64" />
+            <DefaultProviderPolicy
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.RadarButtonComplicationService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="10" width="64" height="28" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#FF37474F">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="36" width="64" height="18" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="11" weight="BOLD" color="#FF455A64">
+                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartText x="0" y="14" width="64" height="36" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="18" weight="BOLD" color="#FF455A64">◀</Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <ComplicationSlot
+            slotId="5"
+            name="@string/slot_dowsing_name"
+            x="187"
+            y="322"
+            width="76"
+            height="76"
+            supportedTypes="SHORT_TEXT"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="76" height="76" />
+            <DefaultProviderPolicy
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.DowsingButtonComplicationService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="14" width="76" height="30" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="24" weight="BOLD" color="#FFD32F2F">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="44" width="76" height="18" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="11" weight="BOLD" color="#FF455A64">
+                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartText x="0" y="18" width="76" height="38" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#FFD32F2F">●</Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <ComplicationSlot
+            slotId="6"
+            name="@string/slot_bag_name"
+            x="290"
+            y="312"
+            width="64"
+            height="64"
+            supportedTypes="SHORT_TEXT"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="64" height="64" />
+            <DefaultProviderPolicy
+                primaryProvider="com.pkwalker.app/com.pkwalker.wear.complication.BagButtonComplicationService"
+                primaryProviderType="SHORT_TEXT"
+                defaultSystemProvider="EMPTY"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="10" width="64" height="28" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#FF37474F">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="36" width="64" height="18" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="11" weight="BOLD" color="#FF455A64">
+                            <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartText x="0" y="14" width="64" height="36" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="18" weight="BOLD" color="#FF455A64">▶</Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+    </Scene>
+</WatchFace>

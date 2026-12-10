@@ -1,0 +1,106 @@
+package com.pkwalker.shared.achievements
+
+import com.pkwalker.shared.catalog.CourseCatalog
+import kotlin.math.max
+
+data class AchievementEvalResult(
+    val records: Map<String, AchievementProgressRecord>,
+    val newlyUnlocked: List<AchievementDefinition>
+)
+
+object AchievementEngine {
+
+    fun evaluate(
+        existing: Map<String, AchievementProgressRecord>,
+        metrics: AchievementMetrics,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): AchievementEvalResult {
+        val updated = existing.toMutableMap()
+        val newlyUnlocked = mutableListOf<AchievementDefinition>()
+
+        AchievementCatalog.allAchievements.forEach { def ->
+            val prev = updated[def.id] ?: AchievementProgressRecord(achievementId = def.id)
+            val measured = measureProgress(def, metrics)
+            val nextProgress = max(prev.currentProgress, measured).coerceAtMost(def.targetProgress)
+            val unlockedNow = nextProgress >= def.targetProgress
+            val nextUnlockTime = when {
+                prev.unlockedAtEpochMs != null -> prev.unlockedAtEpochMs
+                unlockedNow -> nowEpochMs
+                else -> null
+            }
+            if (prev.unlockedAtEpochMs == null && nextUnlockTime != null) {
+                newlyUnlocked += def
+            }
+            updated[def.id] = prev.copy(
+                currentProgress = nextProgress,
+                unlockedAtEpochMs = nextUnlockTime
+            )
+        }
+
+        return AchievementEvalResult(records = updated, newlyUnlocked = newlyUnlocked)
+    }
+
+    /**
+     * Authoritative monotonic merge used by the phone companion hub when receiving
+     * local achievement progress from the watch. Preserves earliest unlock timestamp
+     * and existing `syncedToPlayGames` flags.
+     */
+    fun mergeHubRecords(
+        phoneRecords: Map<String, AchievementProgressRecord>,
+        watchRecords: Map<String, AchievementProgressRecord>
+    ): Map<String, AchievementProgressRecord> {
+        val allIds = phoneRecords.keys + watchRecords.keys
+        return buildMap {
+            allIds.forEach { id ->
+                val a = phoneRecords[id]
+                val b = watchRecords[id]
+                val merged = when {
+                    a == null -> b!!
+                    b == null -> a
+                    else -> {
+                        val earliestUnlock = listOfNotNull(a.unlockedAtEpochMs, b.unlockedAtEpochMs).minOrNull()
+                        AchievementProgressRecord(
+                            achievementId = id,
+                            currentProgress = max(a.currentProgress, b.currentProgress),
+                            unlockedAtEpochMs = earliestUnlock,
+                            syncedToPlayGames = a.syncedToPlayGames || b.syncedToPlayGames
+                        )
+                    }
+                }
+                put(id, merged)
+            }
+        }
+    }
+
+    private fun measureProgress(def: AchievementDefinition, metrics: AchievementMetrics): Long {
+        if (def.category == AchievementCategory.ROUTES) {
+            val courseId = def.id.removePrefix("route_unlock_")
+            return if (courseId in metrics.unlockedRouteIds) {
+                def.targetProgress
+            } else {
+                metrics.lifetimeWatts.coerceAtMost(def.targetProgress)
+            }
+        }
+
+        return when (def.id) {
+            "first_steps", "trail_walker", "marathon_stride" -> metrics.lifetimeSteps
+            "watt_hoarder" -> metrics.lifetimeWatts
+            "first_visitor" -> metrics.visitorsCaughtCount.toLong()
+            "first_treasure" -> metrics.itemsFoundCount.toLong()
+            "caught_rare" -> metrics.rareVisitorsCaughtCount.toLong()
+            "caught_legendary" -> metrics.legendaryCount.toLong()
+            "sparkling_find" -> metrics.shinyCount.toLong()
+            "thoughtful_gift" -> metrics.giftsReceivedCount.toLong()
+            "bond_5h", "bond_10h", "bond_50h", "bond_100h" -> metrics.totalCompanionSeconds
+            "first_transfer" -> metrics.transfersCompletedCount.toLong()
+            "park_curator" -> metrics.parkResidentsCount.toLong()
+            else -> 0L
+        }
+    }
+
+    fun unlockedRouteIdsForWatts(lifetimeWatts: Long, unlockAllCourses: Boolean): Set<String> =
+        CourseCatalog.allCourses
+            .filter { unlockAllCourses || lifetimeWatts >= it.minWattsToUnlock }
+            .map { it.id }
+            .toSet()
+}

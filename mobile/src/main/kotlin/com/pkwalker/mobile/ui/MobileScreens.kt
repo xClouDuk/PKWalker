@@ -1,0 +1,630 @@
+package com.pkwalker.mobile.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.pkwalker.mobile.data.AppColorSchemeMode
+import com.pkwalker.mobile.data.CompanionState
+import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
+import com.pkwalker.mobile.transfer.ConsolePreset
+import com.pkwalker.mobile.transfer.RemoteEntryInfo
+import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.WalkerPokemon
+
+@Composable
+fun WalkerDashboardScreen(
+    state: CompanionState,
+    connectedWatches: List<String>,
+    onChangeColorScheme: (AppColorSchemeMode) -> Unit,
+    onToggleTheme: (DisplayTheme) -> Unit,
+    onOpenCourseDrawer: () -> Unit,
+    onToggleWeather: (Boolean) -> Unit,
+    onRefreshWeather: () -> Unit,
+    onRefreshWatchNodes: () -> Unit
+) {
+    val activeCourse = remember(state.selectedCourseId) { CourseCatalog.findById(state.selectedCourseId) }
+    val lcdMode = state.theme == DisplayTheme.LCD_MONOCHROME
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (lcdMode) Color(0xFF9BBC0F) else Color(0xFF1F2A38)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        2.dp,
+                        if (lcdMode) Color(0xFF0F380F) else Color(0xFFD32F2F),
+                        RoundedCornerShape(16.dp)
+                    )
+            ) {
+                val fg = if (lcdMode) Color(0xFF0F380F) else Color(0xFFF5F7FA)
+                val sub = if (lcdMode) Color(0xFF306230) else Color(0xFFB0BEC5)
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "PIXEL WATCH 3 • LIVE PKWALKER",
+                        color = sub,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    val partner = state.watchSession.activePokemon
+                    Text(
+                        text = partner?.let {
+                            val shiny = if (it.isShiny) " ★" else ""
+                            "${it.nickname}$shiny (Lv.${it.level} • #${it.speciesId})"
+                        } ?: "No active Pokemon on watch",
+                        color = fg,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Steps: ${state.watchSession.stepsThisStroll}  •  Watts: ${state.watchSession.watts}W  •  +XP: ${state.watchSession.xpEarnedThisStroll}",
+                        color = fg,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "Course: ${activeCourse.name} (${activeCourse.regionTag})",
+                        color = sub
+                    )
+                    Text(
+                        text = "Visitors: ${state.watchSession.caughtVisitors.size}/3  •  Items: ${state.watchSession.foundItems.size}/3",
+                        color = sub
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Watch Connection", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (connectedWatches.isEmpty()) "No watch detected via Wear Data Layer" else "Connected: ${connectedWatches.joinToString()}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        OutlinedButton(onClick = onRefreshWatchNodes) {
+                            Text("Check")
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Full-Color Pixel Theme", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (lcdMode) "Currently Authentic 4-Shade LCD" else "Currently Full-Color Capsule",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = !lcdMode,
+                            onCheckedChange = { checked ->
+                                onToggleTheme(if (checked) DisplayTheme.FULL_COLOR else DisplayTheme.LCD_MONOCHROME)
+                            }
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenCourseDrawer)
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RouteBiomeArt(course = activeCourse, size = 44.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Stroll Route", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "${activeCourse.name} • ${activeCourse.regionTag}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        FilledTonalButton(onClick = onOpenCourseDrawer) {
+                            Text("Browse")
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Real-World Weather Sync", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (state.weather.enabled) {
+                                    "ON: ${state.weather.condition.label} (${state.weather.temperatureC ?: "--"}\u00B0C)"
+                                } else {
+                                    "OFF by default. Uses coarse location + Open-Meteo when enabled."
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = state.weather.enabled,
+                            onCheckedChange = onToggleWeather
+                        )
+                    }
+
+                    if (state.weather.enabled) {
+                        OutlinedButton(onClick = onRefreshWeather) {
+                            Text("Sync Weather Now")
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    AppAppearanceRow(
+                        current = state.appColorSchemeMode,
+                        onSelect = onChangeColorScheme
+                    )
+                }
+            }
+        }
+
+        if (state.bagItems.isNotEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Collected Items (${state.bagItems.size})", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        state.bagItems.forEach { item ->
+                            Text("• ${item.name} x${item.quantity} (${item.category})", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PokemonBoxScreen(
+    state: CompanionState,
+    onSendToWatch: (WalkerPokemon) -> Unit,
+    onToggleParkResident: (WalkerPokemon) -> Unit,
+    onExportPkFile: (WalkerPokemon) -> Unit,
+    onCopyShowdown: (WalkerPokemon) -> Unit,
+    onDelete: (WalkerPokemon) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Text(
+                text = "PKWalker Box (${state.pcBox.size} Pokemon • Gen 1–9)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        items(state.pcBox, key = { it.id }) { mon ->
+            val inPark = mon.id in state.parkResidentIds
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val shiny = if (mon.isShiny) " ★" else ""
+                        Text(
+                            text = "${mon.nickname}$shiny — #${mon.speciesId} ${mon.speciesName}",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text("Gen ${mon.generation} • Lv.${mon.level}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        text = "Types: ${mon.types.joinToString("/")} • Friendship: ${mon.friendship} • Origin: ${mon.originSource}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onSendToWatch(mon) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Send to Watch", maxLines = 1, softWrap = false)
+                            }
+                            FilledTonalButton(
+                                onClick = { onToggleParkResident(mon) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    if (inPark) "In PKPark ✓" else "Send to PKPark",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            FilledTonalButton(
+                                onClick = { onExportPkFile(mon) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Export .pk*", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = { onCopyShowdown(mon) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Showdown", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = { onDelete(mon) },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Release", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TransfersScreen(
+    state: CompanionState,
+    remoteFiles: List<RemoteEntryInfo>,
+    ftpBusy: Boolean,
+    onImportLocalFile: () -> Unit,
+    onExportBoxAsBank: () -> Unit,
+    onImportShowdownText: (String) -> Unit,
+    onUpdateProfile: (ConsoleConnectionProfile) -> Unit,
+    onTestFtp: () -> Unit,
+    onPullRemoteFile: (RemoteEntryInfo) -> Unit,
+    onPushBoxToConsoleFtp: () -> Unit,
+    onPingSwitchSysBotBase: (String) -> Unit,
+    onPullSwitchSysBotBase: (String) -> Unit
+) {
+    var showdownInput by remember { mutableStateOf("") }
+    val profile = state.ftpProfile
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 1. PKForge & Local File Interop
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("PKForge & Local Save Interop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Works with official PKForge (github.com/sofianeelhor/PKForge). Import .pk4–.pk9, PKSM .bnk banks, or Showdown pastes.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onImportLocalFile) { Text("Import .pk* / .bnk / .sav") }
+                        FilledTonalButton(onClick = onExportBoxAsBank) { Text("Export Box (.bnk)") }
+                    }
+                    OutlinedTextField(
+                        value = showdownInput,
+                        onValueChange = { showdownInput = it },
+                        label = { Text("Paste PKForge / Showdown Set") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (showdownInput.isNotBlank()) {
+                                onImportShowdownText(showdownInput)
+                                showdownInput = ""
+                            }
+                        }
+                    ) { Text("Import Showdown Text") }
+                }
+            }
+        }
+
+        // 2. Modded 3DS / DSi / Switch Wi-Fi FTP Bridge
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Console Wi-Fi Bridge (3DS / DSi / Switch)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ConsolePreset.entries.forEach { preset ->
+                            val selected = profile.preset == preset
+                            if (selected) {
+                                Button(onClick = {}) { Text(preset.name.removePrefix("NINTENDO_")) }
+                            } else {
+                                OutlinedButton(
+                                    onClick = {
+                                        onUpdateProfile(
+                                            profile.copy(
+                                                preset = preset,
+                                                port = preset.defaultPort,
+                                                remoteDirectory = preset.defaultRemoteDir
+                                            )
+                                        )
+                                    }
+                                ) { Text(preset.name.removePrefix("NINTENDO_")) }
+                            }
+                        }
+                    }
+                    Text(profile.preset.helpNotes, style = MaterialTheme.typography.bodySmall)
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = profile.host,
+                            onValueChange = { onUpdateProfile(profile.copy(host = it)) },
+                            label = { Text("Console IP") },
+                            modifier = Modifier.weight(2f)
+                        )
+                        OutlinedTextField(
+                            value = profile.port.toString(),
+                            onValueChange = {
+                                val p = it.toIntOrNull() ?: profile.port
+                                onUpdateProfile(profile.copy(port = p))
+                            },
+                            label = { Text("FTP Port") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = profile.remoteDirectory,
+                        onValueChange = { onUpdateProfile(profile.copy(remoteDirectory = it)) },
+                        label = { Text("Remote Folder") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !ftpBusy, onClick = onTestFtp) {
+                            Text(if (ftpBusy) "Connecting..." else "Connect & List")
+                        }
+                        FilledTonalButton(enabled = !ftpBusy, onClick = onPushBoxToConsoleFtp) {
+                            Text("Push Box .bnk")
+                        }
+                    }
+
+                    if (profile.preset == ConsolePreset.NINTENDO_SWITCH) {
+                        HorizontalDivider()
+                        Text("Optional Live Switch RAM (sys-botbase :6000)", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { onPingSwitchSysBotBase(profile.host) }) {
+                                Text("Ping :6000")
+                            }
+                            OutlinedButton(onClick = { onPullSwitchSysBotBase(profile.host) }) {
+                                Text("Peek Slot 1")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (remoteFiles.isNotEmpty()) {
+            item {
+                Text("Remote Files in ${profile.remoteDirectory}", fontWeight = FontWeight.Bold)
+            }
+            items(remoteFiles) { entry ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text((if (entry.isDirectory) "📁 " else "📄 ") + entry.name, fontWeight = FontWeight.Medium)
+                            if (!entry.isDirectory) {
+                                Text("${entry.sizeBytes} bytes", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if (entry.isDirectory) {
+                            OutlinedButton(
+                                onClick = {
+                                    val nextDir = profile.remoteDirectory.trimEnd('/') + "/" + entry.name
+                                    onUpdateProfile(profile.copy(remoteDirectory = nextDir))
+                                    onTestFtp()
+                                }
+                            ) { Text("Open") }
+                        } else {
+                            Button(onClick = { onPullRemoteFile(entry) }) { Text("Pull") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SpritesAndSettingsScreen(
+    state: CompanionState,
+    onChangeColorScheme: (AppColorSchemeMode) -> Unit,
+    onToggleUnlockAllCourses: (Boolean) -> Unit,
+    onImportSpritePack: () -> Unit,
+    onOpenSupportUrl: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("App Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Dark mode is enabled by default. Switch to Light or follow your phone's system setting.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    AppAppearanceRow(
+                        current = state.appColorSchemeMode,
+                        onSelect = onChangeColorScheme
+                    )
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Unlock All 32 Routes", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Lets you pick Pre-National, Post-National, Special, and Gen 5–9 courses immediately on your watch.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = state.unlockAllCourses,
+                            onCheckedChange = onToggleUnlockAllCourses
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Custom Sprite Packs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "PKWalker ships with built-in procedural retro pixel sprites so no copyrighted assets are bundled. You can import a PNG or ZIP pack named by National Dex ID (e.g. 0025.png, 0906.png) and sync it straight to your Pixel Watch 3.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Imported custom sprites: ${state.importedSpriteCount}", fontWeight = FontWeight.SemiBold)
+                    Button(onClick = onImportSpritePack) {
+                        Text("Import Sprite PNG / ZIP Pack")
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Watch Face & Always-On Display Guide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "1. Long-press your Pixel Watch 3 watch face -> Add -> select PKWalker Walker.\n" +
+                            "2. Tap Customize on the watch face to switch between Authentic 4-Shade LCD and Full-Color Capsule.\n" +
+                            "3. Always-On Display automatically switches the bezel to pure AMOLED black outline while keeping Time, Steps, Battery %, Watts, Weather, and your Partner Pokemon crisp.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("About PKWalker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "PKWalker v1.0.0 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(onClick = onOpenSupportUrl) {
+                        Text("Support on Ko-fi (Optional)")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppAppearanceRow(
+    current: AppColorSchemeMode,
+    onSelect: (AppColorSchemeMode) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Phone App Theme", fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AppColorSchemeMode.entries.forEach { mode ->
+                val selected = current == mode
+                if (selected) {
+                    Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                        Text(mode.label, maxLines = 1)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onSelect(mode) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(mode.label, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
