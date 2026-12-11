@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pkwalker.mobile.BuildConfig
 import com.pkwalker.mobile.data.AppColorSchemeMode
 import com.pkwalker.mobile.data.CompanionState
 import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
@@ -45,6 +46,8 @@ import com.pkwalker.mobile.transfer.ConsolePreset
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.TemperatureFormatter
+import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
 
 @Composable
@@ -58,6 +61,7 @@ fun WalkerDashboardScreen(
     onOpenHandheldWalker: () -> Unit,
     onOpenCourseDrawer: () -> Unit,
     onToggleWeather: (Boolean) -> Unit,
+    onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
     onRefreshWeather: () -> Unit,
     onRefreshWatchNodes: () -> Unit
 ) {
@@ -253,9 +257,12 @@ fun WalkerDashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Real-World Weather Sync", fontWeight = FontWeight.SemiBold)
+                            val unit = state.watchSession.temperatureUnit
+                            val formattedTemp = TemperatureFormatter.formatRounded(state.weather.temperatureC, unit)
+                                ?: "--${unit.symbol}"
                             Text(
                                 if (state.weather.enabled) {
-                                    "ON: ${state.weather.condition.label} (${state.weather.temperatureC ?: "--"}\u00B0C)"
+                                    "ON: ${state.weather.condition.label} ($formattedTemp)"
                                 } else {
                                     "OFF by default. Uses coarse location + Open-Meteo when enabled."
                                 },
@@ -273,6 +280,14 @@ fun WalkerDashboardScreen(
                             Text("Sync Weather Now")
                         }
                     }
+
+                    HorizontalDivider()
+
+                    TemperatureUnitRow(
+                        current = state.watchSession.temperatureUnit,
+                        manuallySet = state.watchSession.temperatureUnitManuallySet,
+                        onSelect = onSelectTemperatureUnit
+                    )
 
                     HorizontalDivider()
 
@@ -577,8 +592,14 @@ fun TransfersScreen(
 fun SpritesAndSettingsScreen(
     state: CompanionState,
     spriteBusy: Boolean,
+    updateBusy: Boolean,
+    updateStatusText: String?,
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
+    onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
     onToggleUnlockAllCourses: (Boolean) -> Unit,
+    onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onOpenReleasesPage: () -> Unit,
     onImportSpritePack: () -> Unit,
     onClearCustomSprites: () -> Unit,
     onOpenSupportUrl: () -> Unit
@@ -600,6 +621,12 @@ fun SpritesAndSettingsScreen(
                     AppAppearanceRow(
                         current = state.appColorSchemeMode,
                         onSelect = onChangeColorScheme
+                    )
+                    HorizontalDivider()
+                    TemperatureUnitRow(
+                        current = state.watchSession.temperatureUnit,
+                        manuallySet = state.watchSession.temperatureUnitManuallySet,
+                        onSelect = onSelectTemperatureUnit
                     )
                     HorizontalDivider()
                     Row(
@@ -675,13 +702,95 @@ fun SpritesAndSettingsScreen(
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("About PKWalker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("About PKWalker & Updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "PKWalker v1.2.1 is free, open-source, and ad-free, with every feature available to everyone. If you enjoy using it and ever feel like leaving an optional tip, you can visit the developer's Ko-fi page.",
+                        text = "Installed version: v${BuildConfig.VERSION_NAME} (free, open-source, and ad-free). Because Wear OS does not permit silent watch APK installs from a phone app, paired users are prompted to update all 3 APKs together from GitHub Releases.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-check GitHub for Updates", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "Checks GitHub Releases on launch (max once per 12h) without installing behind your back.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = state.autoCheckUpdates,
+                            onCheckedChange = onToggleAutoCheckUpdates
+                        )
+                    }
+                    if (!updateStatusText.isNullOrBlank()) {
+                        Text(
+                            text = updateStatusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onCheckForUpdates,
+                            enabled = !updateBusy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (updateBusy) "Checking..." else "Check for Updates", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenReleasesPage,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("GitHub Releases", maxLines = 1)
+                        }
+                    }
                     OutlinedButton(onClick = onOpenSupportUrl) {
                         Text("Support on Ko-fi (Optional)")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TemperatureUnitRow(
+    current: TemperatureUnit,
+    manuallySet: Boolean,
+    onSelect: (TemperatureUnit) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Temperature Unit", fontWeight = FontWeight.SemiBold)
+        Text(
+            text = if (manuallySet) {
+                "Synced between Watch & Phone"
+            } else {
+                "Synced between Watch & Phone • Auto-detected from region"
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TemperatureUnit.entries.forEach { unit ->
+                val selected = current == unit
+                if (selected) {
+                    Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                        Text(unit.label, maxLines = 1)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onSelect(unit) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(unit.label, maxLines = 1)
                     }
                 }
             }

@@ -16,27 +16,33 @@ class WearDataLayerClient(private val context: Context) {
     private val messageClient = Wearable.getMessageClient(context)
     private val nodeClient = Wearable.getNodeClient(context)
 
-    suspend fun pushSessionToPhone(session: StrollSession) {
+    suspend fun pushSessionToPhone(session: StrollSession, urgent: Boolean = true) {
         val request = PutDataMapRequest.create(WearSyncContract.PATH_SESSION_STATE).apply {
             dataMap.putString(WearSyncContract.KEY_PAYLOAD_JSON, PkWalkerJson.encodeSession(session))
             dataMap.putLong(WearSyncContract.KEY_TIMESTAMP, System.currentTimeMillis())
-        }.asPutDataRequest().setUrgent()
+        }.asPutDataRequest().apply {
+            if (urgent) setUrgent()
+        }
         runCatching { dataClient.putDataItem(request).await() }
     }
 
-    suspend fun pushAchievementsToPhone(payload: AchievementSyncPayload) {
+    suspend fun pushAchievementsToPhone(payload: AchievementSyncPayload, urgent: Boolean = true) {
         val encoded = PkWalkerJson.encode(payload)
         val request = PutDataMapRequest.create(WearSyncContract.PATH_ACHIEVEMENTS_SYNC).apply {
             dataMap.putString(WearSyncContract.KEY_PAYLOAD_JSON, encoded)
             dataMap.putLong(WearSyncContract.KEY_TIMESTAMP, System.currentTimeMillis())
-        }.asPutDataRequest().setUrgent()
+        }.asPutDataRequest().apply {
+            if (urgent) setUrgent()
+        }
         runCatching { dataClient.putDataItem(request).await() }
 
-        runCatching {
-            val nodes = nodeClient.connectedNodes.await()
-            val bytes = encoded.encodeToByteArray()
-            nodes.forEach { node ->
-                messageClient.sendMessage(node.id, WearSyncContract.PATH_ACHIEVEMENTS_SYNC, bytes).await()
+        if (urgent) {
+            runCatching {
+                val nodes = nodeClient.connectedNodes.await()
+                val bytes = encoded.encodeToByteArray()
+                nodes.forEach { node ->
+                    messageClient.sendMessage(node.id, WearSyncContract.PATH_ACHIEVEMENTS_SYNC, bytes).await()
+                }
             }
         }
     }

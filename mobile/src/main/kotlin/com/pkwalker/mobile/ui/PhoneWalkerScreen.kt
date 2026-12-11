@@ -62,6 +62,7 @@ import com.pkwalker.shared.engine.DowsingState
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.TemperatureFormatter
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -227,12 +228,7 @@ fun PhoneWalkerScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val wxText = if (session.weather.enabled) {
-                            val t = session.weather.temperatureC?.let { " ${it.roundToInt()}\u00B0C" } ?: ""
-                            "${session.weather.condition.badgeText}$t"
-                        } else {
-                            "WX OFF"
-                        }
+                        val wxText = TemperatureFormatter.formatBadge(session.weather, session.temperatureUnit)
                         Text(
                             text = wxText,
                             color = lcdInk.copy(alpha = 0.85f),

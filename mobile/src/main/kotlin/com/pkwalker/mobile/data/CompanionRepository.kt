@@ -23,6 +23,8 @@ import com.pkwalker.shared.engine.RadarStartResult
 import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.TemperatureFormatter
+import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerItem
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.model.WeatherState
@@ -65,6 +67,9 @@ data class CompanionState(
     val rareCaughtCount: Int = 0,
     val phoneWalkerModeEnabled: Boolean = false,
     val lastPhoneStepCounterValue: Long = -1L,
+    val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheckEpochMs: Long = 0L,
+    val latestKnownReleaseTag: String? = null,
     val lastStatusBanner: String = "Checking watch connection..."
 )
 
@@ -393,6 +398,65 @@ class CompanionRepository(private val context: Context) {
             )
         }
         return current().watchSession
+    }
+
+    suspend fun setTemperatureUnit(unit: TemperatureUnit): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val next = accumulateCompanionTime(state.watchSession, now).copy(
+                temperatureUnit = unit,
+                temperatureUnitManuallySet = true,
+                updatedAtEpochMs = now
+            )
+            state.copy(
+                watchSession = next,
+                lastStatusBanner = "Temperature unit -> ${unit.label} (synced)"
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun applyLocaleDefaultTemperatureUnitIfUnset(countryCode: String?): StrollSession? {
+        val currentState = current()
+        if (currentState.watchSession.temperatureUnitManuallySet) return null
+        val targetUnit = TemperatureFormatter.defaultUnitForCountry(countryCode)
+        if (currentState.watchSession.temperatureUnit == targetUnit) return null
+        val now = System.currentTimeMillis()
+        update { state ->
+            if (state.watchSession.temperatureUnitManuallySet) return@update state
+            val next = state.watchSession.copy(
+                temperatureUnit = targetUnit,
+                temperatureUnitManuallySet = false,
+                updatedAtEpochMs = now
+            )
+            state.copy(watchSession = next)
+        }
+        return current().watchSession
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        update { state ->
+            state.copy(
+                autoCheckUpdates = enabled,
+                lastStatusBanner = if (enabled) {
+                    "Automatic GitHub update check enabled."
+                } else {
+                    "Automatic update check disabled (manual check still available)."
+                }
+            )
+        }
+    }
+
+    suspend fun recordUpdateCheck(
+        latestTag: String?,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ) {
+        update { state ->
+            state.copy(
+                lastUpdateCheckEpochMs = nowEpochMs,
+                latestKnownReleaseTag = latestTag ?: state.latestKnownReleaseTag
+            )
+        }
     }
 
     suspend fun returnPhoneStroll(): StrollSession {

@@ -227,6 +227,12 @@ class MainActivity : ComponentActivity() {
                                 syncClient.pushSessionToPhone(repository.currentSession())
                             }
                         },
+                        onToggleTemperatureUnit = { unit ->
+                            scope.launch {
+                                val updated = repository.setTemperatureUnit(unit)
+                                syncClient.pushSessionToPhone(updated)
+                            }
+                        },
                         onAddTestSteps = {
                             if (BuildConfig.DEBUG) {
                                 scope.launch {

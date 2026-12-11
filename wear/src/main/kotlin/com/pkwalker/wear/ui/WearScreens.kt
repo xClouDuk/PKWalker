@@ -67,6 +67,8 @@ import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.TemperatureFormatter
+import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.wear.BuildConfig
 import com.pkwalker.wear.graphics.PixelSpriteRenderer
 import com.pkwalker.wear.ui.theme.PkWalkerPalettes
@@ -189,8 +191,7 @@ fun StrollHomeScreen(
                     )
             ) {
                 val headerText = if (session.weather.enabled) {
-                    val temp = session.weather.temperatureC?.let { " ${it.roundToInt()}\u00B0C" } ?: ""
-                    "${course.name} • ${session.weather.condition.badgeText}$temp"
+                    "${course.name} • ${TemperatureFormatter.formatBadge(session.weather, session.temperatureUnit)}"
                 } else {
                     course.name
                 }
@@ -684,7 +685,7 @@ fun BagAndCourseScreen(
                 label = { Text("PKWalker Config", fontSize = 11.sp) },
                 secondaryLabel = {
                     Text(
-                        if (BuildConfig.DEBUG) "Theme, XP cap & test steps" else "Theme & XP cap",
+                        if (BuildConfig.DEBUG) "Theme, \u00B0C/\u00B0F, XP & test steps" else "Theme, \u00B0C/\u00B0F & XP cap",
                         fontSize = 9.sp
                     )
                 },
@@ -726,6 +727,7 @@ fun WearSettingsScreen(
     onToggleTheme: (DisplayTheme) -> Unit,
     onToggleUncappedXp: (Boolean) -> Unit,
     onToggleWatchFaceDailySteps: (Boolean) -> Unit,
+    onToggleTemperatureUnit: (TemperatureUnit) -> Unit,
     onAddTestSteps: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -781,6 +783,27 @@ fun WearSettingsScreen(
                     )
                 },
                 toggleControl = { androidx.wear.compose.material.Switch(checked = session.showDailyStepsOnWatchFace) },
+                colors = ToggleChipDefaults.toggleChipColors(
+                    checkedStartBackgroundColor = palette.surface,
+                    uncheckedStartBackgroundColor = palette.surface
+                )
+            )
+        }
+        item {
+            val isFahrenheit = session.temperatureUnit == TemperatureUnit.FAHRENHEIT
+            ToggleChip(
+                checked = isFahrenheit,
+                onCheckedChange = { checked ->
+                    onToggleTemperatureUnit(if (checked) TemperatureUnit.FAHRENHEIT else TemperatureUnit.CELSIUS)
+                },
+                label = { Text("Temp Unit: ${session.temperatureUnit.symbol}", fontSize = 11.sp) },
+                secondaryLabel = {
+                    Text(
+                        if (isFahrenheit) "Fahrenheit (\u00B0F) • Synced" else "Celsius (\u00B0C) • Synced",
+                        fontSize = 9.sp
+                    )
+                },
+                toggleControl = { androidx.wear.compose.material.Switch(checked = isFahrenheit) },
                 colors = ToggleChipDefaults.toggleChipColors(
                     checkedStartBackgroundColor = palette.surface,
                     uncheckedStartBackgroundColor = palette.surface

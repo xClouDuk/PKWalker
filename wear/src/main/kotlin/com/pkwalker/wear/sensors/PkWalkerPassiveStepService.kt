@@ -31,8 +31,8 @@ class PkWalkerPassiveStepService : PassiveListenerService() {
                 }
             } else if (latestDaily != null) {
                 val updated = repo.applyDailyStepTotalFromSensor(latestDaily)
-                syncClient.pushSessionToPhone(updated)
-                syncClient.pushAchievementsToPhone(repo.currentAchievementPayload())
+                syncClient.pushSessionToPhone(updated, urgent = false)
+                syncClient.pushAchievementsToPhone(repo.currentAchievementPayload(), urgent = false)
             }
         }
     }

@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
 import androidx.health.services.client.HealthServices
 import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.PassiveListenerConfig
@@ -30,18 +31,46 @@ class HealthServicesStepTracker(
     private val stepSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
     private val syncClient by lazy { WearDataLayerClient(context) }
 
+    companion object {
+        private const val FOREGROUND_SYNC_INTERVAL_MS = 15_000L
+        private const val ACHIEVEMENT_SYNC_INTERVAL_MS = 5L * 60_000L
+    }
+
     @Volatile
     private var foregroundListening = false
+
+    @Volatile
+    private var lastForegroundSyncElapsedMs = 0L
+
+    @Volatile
+    private var lastAchievementSyncElapsedMs = 0L
 
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent?) {
             if (event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
             val total = event.values.firstOrNull()?.toLong() ?: return
             scope.launch {
-                val (updated, delta) = repository.applyHardwareStepCounterReading(total)
-                if (delta > 0) {
-                    syncClient.pushSessionToPhone(updated)
-                    syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
+                val res = repository.applyHardwareStepCounterReading(total)
+                if (res.deltaSteps > 0) {
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val shouldSyncSession =
+                        res.wattsChanged ||
+                            res.newlyUnlockedAchievement ||
+                            (nowElapsed - lastForegroundSyncElapsedMs >= FOREGROUND_SYNC_INTERVAL_MS)
+                    if (shouldSyncSession) {
+                        lastForegroundSyncElapsedMs = nowElapsed
+                        syncClient.pushSessionToPhone(res.session, urgent = false)
+                    }
+                    val shouldSyncAch =
+                        res.newlyUnlockedAchievement ||
+                            (nowElapsed - lastAchievementSyncElapsedMs >= ACHIEVEMENT_SYNC_INTERVAL_MS)
+                    if (shouldSyncAch) {
+                        lastAchievementSyncElapsedMs = nowElapsed
+                        syncClient.pushAchievementsToPhone(
+                            payload = repository.currentAchievementPayload(),
+                            urgent = res.newlyUnlockedAchievement
+                        )
+                    }
                 }
             }
         }
@@ -59,7 +88,7 @@ class HealthServicesStepTracker(
     fun startForegroundLiveTracking() {
         val sensor = stepSensor ?: return
         if (foregroundListening || !WatchHardwareStepReader.hasActivityPermission(context)) return
-        foregroundListening = sensorManager.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_UI)
+        foregroundListening = sensorManager.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
     }
 
     fun stopForegroundLiveTracking() {

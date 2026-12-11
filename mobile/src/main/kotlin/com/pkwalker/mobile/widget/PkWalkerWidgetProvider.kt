@@ -20,6 +20,7 @@ import com.pkwalker.mobile.ui.MainActivity
 import com.pkwalker.mobile.ui.ParkSpriteRenderer
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.TemperatureFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -124,8 +125,7 @@ class PkWalkerWidgetProvider : AppWidgetProvider() {
             val course = CourseCatalog.findById(session.courseId.ifBlank { state.selectedCourseId })
 
             val routeHeader = if (session.weather.enabled) {
-                val temp = session.weather.temperatureC?.let { " ${it.roundToInt()}\u00B0C" } ?: ""
-                "${course.name} • ${session.weather.condition.badgeText}$temp"
+                "${course.name} • ${TemperatureFormatter.formatBadge(session.weather, session.temperatureUnit)}"
             } else {
                 course.name
             }

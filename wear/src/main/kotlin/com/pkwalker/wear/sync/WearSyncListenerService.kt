@@ -53,7 +53,7 @@ class WearSyncListenerService : WearableListenerService() {
                 }
                 WearSyncContract.PATH_SPRITE_CLEAR -> {
                     PixelSpriteRenderer.clearAllCustomSprites(applicationContext)
-                    ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                    ComplicationRefreshHelper.requestSprite(applicationContext)
                 }
             }
         }
@@ -95,7 +95,7 @@ class WearSyncListenerService : WearableListenerService() {
                             }.getOrNull()
                             if (bytes != null) {
                                 PixelSpriteRenderer.saveCustomSpritePng(applicationContext, dexId, bytes, isShiny)
-                                ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                                ComplicationRefreshHelper.requestSprite(applicationContext)
                             }
                         }
                     }
@@ -103,7 +103,7 @@ class WearSyncListenerService : WearableListenerService() {
                 WearSyncContract.PATH_SPRITE_CLEAR -> {
                     scope.launch {
                         PixelSpriteRenderer.clearAllCustomSprites(applicationContext)
-                        ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                        ComplicationRefreshHelper.requestSprite(applicationContext)
                     }
                 }
                 else -> if (path.startsWith(WearSyncContract.PATH_SPRITE_PACK_PREFIX)) {
@@ -116,7 +116,7 @@ class WearSyncListenerService : WearableListenerService() {
                                 }
                             }.getOrDefault(0)
                             if (count > 0) {
-                                ComplicationRefreshHelper.requestAllUpdates(applicationContext)
+                                ComplicationRefreshHelper.requestSprite(applicationContext)
                             }
                         }
                     }

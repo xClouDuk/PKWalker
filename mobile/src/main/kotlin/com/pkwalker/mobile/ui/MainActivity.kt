@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,9 +18,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,6 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -51,11 +58,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.pkwalker.mobile.BuildConfig
 import com.pkwalker.mobile.data.AppColorSchemeMode
 import com.pkwalker.mobile.data.CompanionRepository
 import com.pkwalker.mobile.data.CompanionState
@@ -65,6 +75,9 @@ import com.pkwalker.mobile.transfer.ConsoleFtpTransferBackend
 import com.pkwalker.mobile.transfer.PkForgeInteropManager
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
 import com.pkwalker.mobile.transfer.SysBotBaseClient
+import com.pkwalker.mobile.update.GitHubUpdateChecker
+import com.pkwalker.mobile.update.ReleaseInfo
+import com.pkwalker.mobile.update.UpdateCheckResult
 import com.pkwalker.mobile.weather.OpenMeteoWeatherService
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.engine.DowsingStartResult
@@ -73,13 +86,17 @@ import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarStartResult
 import com.pkwalker.shared.engine.WakeGiftResult
+import com.pkwalker.shared.model.TemperatureFormatter
+import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.SendPokemonCommand
 import com.pkwalker.shared.transfer.ShowdownCodec
+import com.pkwalker.shared.update.AppVersionComparator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 private enum class MobileTab(val label: String, val icon: ImageVector, val showInBottomBar: Boolean = true) {
     WALKER("Walker", Icons.AutoMirrored.Filled.DirectionsWalk),
@@ -109,6 +126,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var pkForgeInterop: PkForgeInteropManager
     private lateinit var weatherService: OpenMeteoWeatherService
     private lateinit var phoneStepTracker: PhoneStepTracker
+    private lateinit var updateChecker: GitHubUpdateChecker
 
     private var pendingExportPokemon: WalkerPokemon? = null
     private var pendingExportBox: List<WalkerPokemon> = emptyList()
@@ -244,6 +262,7 @@ class MainActivity : ComponentActivity() {
         pkForgeInterop = PkForgeInteropManager(applicationContext)
         weatherService = OpenMeteoWeatherService(applicationContext)
         phoneStepTracker = PhoneStepTracker(applicationContext, repository, syncClient)
+        updateChecker = GitHubUpdateChecker()
 
         handleIncomingIntent(intent)
 
@@ -258,6 +277,11 @@ class MainActivity : ComponentActivity() {
             var remoteEntries by remember { mutableStateOf<List<RemoteEntryInfo>>(emptyList()) }
             var ftpBusy by remember { mutableStateOf(false) }
             var courseDrawerOpen by remember { mutableStateOf(false) }
+            var updateBusy by remember { mutableStateOf(false) }
+            var updateDownloadBusy by remember { mutableStateOf(false) }
+            var updateStatusText by remember { mutableStateOf<String?>(null) }
+            var availableUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
+            var showUpdateDialog by remember { mutableStateOf(false) }
             val currentResumeTick by resumeTick
             val isSpriteBusy by spriteSyncBusy
             val queuedWidgetAction by pendingWidgetAction
@@ -299,6 +323,26 @@ class MainActivity : ComponentActivity() {
                 }
                 repository.update {
                     if (it.importedSpriteCount != diskCount) it.copy(importedSpriteCount = diskCount) else it
+                }
+                val localeSyncedSession = repository.applyLocaleDefaultTemperatureUnitIfUnset(Locale.getDefault().country)
+                if (localeSyncedSession != null) {
+                    syncClient.pushPhoneSessionToWatch(localeSyncedSession)
+                }
+                val snapshot = repository.current()
+                val elapsed = System.currentTimeMillis() - snapshot.lastUpdateCheckEpochMs
+                if (snapshot.autoCheckUpdates && elapsed >= 12L * 3600_000L) {
+                    when (val res = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)) {
+                        is UpdateCheckResult.UpdateAvailable -> {
+                            availableUpdate = res.release
+                            updateStatusText = "Update available: ${AppVersionComparator.normalizeDisplayVersion(res.release.tagName)}"
+                            repository.recordUpdateCheck(res.release.tagName)
+                        }
+                        is UpdateCheckResult.UpToDate -> {
+                            updateStatusText = "Up to date (v${BuildConfig.VERSION_NAME})"
+                            repository.recordUpdateCheck(res.latestTag)
+                        }
+                        is UpdateCheckResult.Error -> Unit
+                    }
                 }
             }
 
@@ -344,6 +388,88 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         phoneStepTracker.stop()
+                    }
+                }
+            }
+
+            val handleSelectTemperatureUnit: (TemperatureUnit) -> Unit = { unit ->
+                scope.launch {
+                    val updated = repository.setTemperatureUnit(unit)
+                    syncClient.pushPhoneSessionToWatch(updated)
+                }
+            }
+
+            val runManualUpdateCheck: () -> Unit = {
+                scope.launch {
+                    updateBusy = true
+                    updateStatusText = "Checking GitHub Releases..."
+                    when (val res = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)) {
+                        is UpdateCheckResult.UpdateAvailable -> {
+                            availableUpdate = res.release
+                            showUpdateDialog = true
+                            val tag = AppVersionComparator.normalizeDisplayVersion(res.release.tagName)
+                            updateStatusText = "Update available: $tag"
+                            repository.recordUpdateCheck(res.release.tagName)
+                            repository.update { it.copy(lastStatusBanner = "PKWalker $tag is available on GitHub!") }
+                        }
+                        is UpdateCheckResult.UpToDate -> {
+                            updateStatusText = "Up to date (v${BuildConfig.VERSION_NAME})"
+                            repository.recordUpdateCheck(res.latestTag)
+                            repository.update { it.copy(lastStatusBanner = "PKWalker v${BuildConfig.VERSION_NAME} is up to date.") }
+                        }
+                        is UpdateCheckResult.Error -> {
+                            updateStatusText = res.message
+                            repository.update { it.copy(lastStatusBanner = res.message) }
+                        }
+                    }
+                    updateBusy = false
+                }
+            }
+
+            val openReleasesBrowser: (String) -> Unit = { url ->
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
+
+            val downloadAndInstallPhoneUpdate: (ReleaseInfo) -> Unit = { release ->
+                val apkUrl = release.phoneApkUrl
+                if (apkUrl.isNullOrBlank()) {
+                    openReleasesBrowser(release.htmlUrl)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                    scope.launch {
+                        repository.update {
+                            it.copy(lastStatusBanner = "Allow 'Install unknown apps' for PKWalker, then tap Install again.")
+                        }
+                    }
+                    runCatching {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    }
+                } else {
+                    scope.launch {
+                        updateDownloadBusy = true
+                        repository.update {
+                            it.copy(lastStatusBanner = "Downloading ${AppVersionComparator.normalizeDisplayVersion(release.tagName)} phone APK...")
+                        }
+                        updateChecker.downloadPhoneApk(applicationContext, apkUrl, release.tagName)
+                            .onSuccess { file ->
+                                showUpdateDialog = false
+                                repository.update {
+                                    it.copy(lastStatusBanner = "Launching installer for ${file.name}...")
+                                }
+                                startActivity(updateChecker.createInstallIntent(applicationContext, file))
+                            }
+                            .onFailure { err ->
+                                repository.update {
+                                    it.copy(lastStatusBanner = "APK download failed: ${err.message}")
+                                }
+                            }
+                        updateDownloadBusy = false
                     }
                 }
             }
@@ -415,6 +541,35 @@ class MainActivity : ComponentActivity() {
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
+                                }
+
+                                val pendingBannerRelease = availableUpdate
+                                if (pendingBannerRelease != null) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Update available: ${AppVersionComparator.normalizeDisplayVersion(pendingBannerRelease.tagName)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(onClick = { showUpdateDialog = true }) {
+                                                Text("Details")
+                                            }
+                                            TextButton(onClick = { availableUpdate = null }) {
+                                                Text("Dismiss")
+                                            }
+                                        }
+                                    }
                                 }
 
                                 Box(modifier = Modifier.weight(1f)) {
@@ -512,6 +667,7 @@ class MainActivity : ComponentActivity() {
                                                                 }
                                                             }
                                                         },
+                                                        onSelectTemperatureUnit = handleSelectTemperatureUnit,
                                                         onRefreshWeather = {
                                                             scope.launch { refreshWeatherAndSync() }
                                                         },
@@ -803,6 +959,8 @@ class MainActivity : ComponentActivity() {
                                         MobileTab.SETTINGS -> SpritesAndSettingsScreen(
                                             state = state,
                                             spriteBusy = isSpriteBusy,
+                                            updateBusy = updateBusy,
+                                            updateStatusText = updateStatusText,
                                             onChangeColorScheme = { mode ->
                                                 scope.launch {
                                                     repository.update {
@@ -813,6 +971,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
+                                            onSelectTemperatureUnit = handleSelectTemperatureUnit,
                                             onToggleUnlockAllCourses = { enabled ->
                                                 scope.launch {
                                                     val now = System.currentTimeMillis()
@@ -828,6 +987,13 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                     syncClient.syncUnlockAllCourses(enabled)
                                                 }
+                                            },
+                                            onToggleAutoCheckUpdates = { enabled ->
+                                                scope.launch { repository.setAutoCheckUpdates(enabled) }
+                                            },
+                                            onCheckForUpdates = runManualUpdateCheck,
+                                            onOpenReleasesPage = {
+                                                openReleasesBrowser(GitHubUpdateChecker.RELEASES_PAGE_URL)
                                             },
                                             onImportSpritePack = {
                                                 importSpriteLauncher.launch(arrayOf("image/png", "application/zip", "*/*"))
@@ -889,6 +1055,85 @@ class MainActivity : ComponentActivity() {
                         },
                         onDismiss = { courseDrawerOpen = false }
                     )
+
+                    val dialogRelease = availableUpdate
+                    if (showUpdateDialog && dialogRelease != null) {
+                        val hasWatchPaired = connectedWatches.isNotEmpty()
+                        val displayTag = AppVersionComparator.normalizeDisplayVersion(dialogRelease.tagName)
+                        AlertDialog(
+                            onDismissRequest = { if (!updateDownloadBusy) showUpdateDialog = false },
+                            title = { Text("Update Available ($displayTag)") },
+                            text = {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.verticalScroll(rememberScrollState())
+                                ) {
+                                    Text(
+                                        text = "Installed: v${BuildConfig.VERSION_NAME}  ->  Latest: $displayTag",
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = if (hasWatchPaired) {
+                                            "Connected watch detected (${connectedWatches.joinToString()}). Because Wear OS blocks silent watch APK installs from a phone app, download and update Phone, Watch App, and Watch Face together from GitHub Releases so everything stays in sync."
+                                        } else {
+                                            "Standalone Phone Mode: you can download and install the updated Phone APK directly, or view the full release on GitHub."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    if (dialogRelease.notes.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = dialogRelease.notes.take(800),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    if (!hasWatchPaired && dialogRelease.phoneApkUrl != null) {
+                                        TextButton(
+                                            enabled = !updateDownloadBusy,
+                                            onClick = { openReleasesBrowser(dialogRelease.htmlUrl) }
+                                        ) {
+                                            Text("Open GitHub Releases Instead")
+                                        }
+                                    } else if (hasWatchPaired && dialogRelease.phoneApkUrl != null) {
+                                        TextButton(
+                                            enabled = !updateDownloadBusy,
+                                            onClick = { downloadAndInstallPhoneUpdate(dialogRelease) }
+                                        ) {
+                                            Text(
+                                                if (updateDownloadBusy) "Downloading..." else "Download Phone APK Only"
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                if (!hasWatchPaired && dialogRelease.phoneApkUrl != null) {
+                                    Button(
+                                        enabled = !updateDownloadBusy,
+                                        onClick = { downloadAndInstallPhoneUpdate(dialogRelease) }
+                                    ) {
+                                        Text(if (updateDownloadBusy) "Downloading..." else "Download & Install")
+                                    }
+                                } else {
+                                    Button(
+                                        enabled = !updateDownloadBusy,
+                                        onClick = { openReleasesBrowser(dialogRelease.htmlUrl) }
+                                    ) {
+                                        Text("Open GitHub Releases")
+                                    }
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(
+                                    enabled = !updateDownloadBusy,
+                                    onClick = { showUpdateDialog = false }
+                                ) {
+                                    Text("Later")
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -969,19 +1214,34 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun refreshWeatherAndSync() {
         weatherService.fetchCurrentWeather()
-            .onSuccess { weather ->
+            .onSuccess { fetchResult ->
+                val weather = fetchResult.weather
                 val now = System.currentTimeMillis()
-                repository.update {
-                    it.copy(
+                var resultingSession = repository.current().watchSession
+                repository.update { state ->
+                    val chosenUnit = if (!state.watchSession.temperatureUnitManuallySet) {
+                        TemperatureFormatter.defaultUnitForCountry(
+                            fetchResult.countryCode ?: Locale.getDefault().country
+                        )
+                    } else {
+                        state.watchSession.temperatureUnit
+                    }
+                    val formattedTemp = TemperatureFormatter.formatRounded(weather.temperatureC, chosenUnit)
+                        ?: "--${chosenUnit.symbol}"
+                    val nextSession = state.watchSession.copy(
                         weather = weather,
-                        watchSession = it.watchSession.copy(
-                            weather = weather,
-                            updatedAtEpochMs = now
-                        ),
-                        lastStatusBanner = "Weather synced: ${weather.condition.label} (${weather.temperatureC}\u00B0C)"
+                        temperatureUnit = chosenUnit,
+                        updatedAtEpochMs = now
+                    )
+                    resultingSession = nextSession
+                    state.copy(
+                        weather = weather,
+                        watchSession = nextSession,
+                        lastStatusBanner = "Weather synced: ${weather.condition.label} ($formattedTemp)"
                     )
                 }
                 syncClient.syncWeather(weather)
+                syncClient.pushPhoneSessionToWatch(resultingSession)
             }
             .onFailure { err ->
                 repository.update {

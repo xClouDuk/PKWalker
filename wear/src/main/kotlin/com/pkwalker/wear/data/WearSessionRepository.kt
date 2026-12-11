@@ -22,6 +22,8 @@ import com.pkwalker.shared.engine.RadarStartResult
 import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.TemperatureFormatter
+import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.AchievementSyncPayload
@@ -33,8 +35,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.util.Locale
 
 private val Context.wearDataStore: DataStore<Preferences> by preferencesDataStore(name = "pkwalker_wear")
+
+data class StepApplyResult(
+    val session: StrollSession,
+    val deltaSteps: Int,
+    val wattsChanged: Boolean,
+    val newlyUnlockedAchievement: Boolean
+)
 
 class WearSessionRepository(private val context: Context) {
 
@@ -77,7 +87,12 @@ class WearSessionRepository(private val context: Context) {
         val now = System.currentTimeMillis()
         val timedSession = accumulateCompanionTime(session, now)
             .let { it.copy(updatedAtEpochMs = maxOf(it.updatedAtEpochMs, now)) }
+        var previousSession: StrollSession? = null
+        var savedSession: StrollSession? = null
         context.wearDataStore.edit { prefs ->
+            previousSession = prefs[Keys.SESSION_JSON]?.let {
+                runCatching { PkWalkerJson.decodeSession(it) }.getOrNull()
+            }
             val existingRecords = prefs[Keys.ACHIEVEMENTS_JSON]?.let {
                 runCatching { PkWalkerJson.decode<Map<String, AchievementProgressRecord>>(it) }.getOrNull()
             } ?: emptyMap()
@@ -95,14 +110,16 @@ class WearSessionRepository(private val context: Context) {
 
             prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(finalSession)
             prefs[Keys.ACHIEVEMENTS_JSON] = PkWalkerJson.encode(eval.records)
+            savedSession = finalSession
         }
-        if (refreshComplications) {
-            ComplicationRefreshHelper.requestAllUpdates(context)
+        if (refreshComplications && savedSession != null) {
+            ComplicationRefreshHelper.requestDynamicForDiff(context, previousSession, savedSession!!)
         }
     }
 
     suspend fun applyDailyStepTotalFromSensor(dailyTotal: Long): StrollSession {
         val now = System.currentTimeMillis()
+        var previousSession: StrollSession? = null
         var updatedSession: StrollSession? = null
         context.wearDataStore.edit { prefs ->
             val prevDaily = prefs[Keys.LAST_DAILY_STEPS] ?: dailyTotal
@@ -116,6 +133,7 @@ class WearSessionRepository(private val context: Context) {
             val current = prefs[Keys.SESSION_JSON]?.let {
                 runCatching { PkWalkerJson.decodeSession(it) }.getOrNull()
             } ?: defaultInitialSession()
+            previousSession = current
 
             val stepped = if (delta > 0) {
                 PkWalkerEngine.applySteps(current, delta, nowEpochMs = now).session
@@ -137,20 +155,27 @@ class WearSessionRepository(private val context: Context) {
             prefs[Keys.ACHIEVEMENTS_JSON] = PkWalkerJson.encode(eval.records)
             updatedSession = finalSession
         }
-        ComplicationRefreshHelper.requestAllUpdates(context)
+        updatedSession?.let { ComplicationRefreshHelper.requestDynamicForDiff(context, previousSession, it) }
         return updatedSession ?: currentSession()
     }
 
-    suspend fun applyHardwareStepCounterReading(sensorTotal: Long): Pair<StrollSession, Int> {
+    suspend fun applyHardwareStepCounterReading(
+        sensorTotal: Long,
+        refreshComplications: Boolean = true
+    ): StepApplyResult {
         val now = System.currentTimeMillis()
         val today = LocalDate.now().toEpochDay()
         var deltaApplied = 0
+        var wattsChanged = false
+        var newlyUnlockedAchievement = false
+        var previousSession: StrollSession? = null
         var resultingSession: StrollSession? = null
 
         context.wearDataStore.edit { prefs ->
             val current = prefs[Keys.SESSION_JSON]?.let {
                 runCatching { PkWalkerJson.decodeSession(it) }.getOrNull()
             } ?: defaultInitialSession()
+            previousSession = current
 
             val prevDay = prefs[Keys.LAST_STEP_EPOCH_DAY]
             val dayChanged = prevDay != null && prevDay != today
@@ -187,26 +212,33 @@ class WearSessionRepository(private val context: Context) {
                 runCatching { PkWalkerJson.decode<Map<String, AchievementProgressRecord>>(it) }.getOrNull()
             } ?: emptyMap()
             val eval = AchievementEngine.evaluate(existingRecords, buildMetrics(timed), now)
-            val finalSession = if (eval.newlyUnlocked.isNotEmpty()) {
+            newlyUnlockedAchievement = eval.newlyUnlocked.isNotEmpty()
+            val finalSession = if (newlyUnlockedAchievement) {
                 timed.copy(lastEventText = "Award: ${eval.newlyUnlocked.first().title}!")
             } else {
                 timed
             }
+            wattsChanged = finalSession.watts != current.watts
 
             prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(finalSession)
             prefs[Keys.ACHIEVEMENTS_JSON] = PkWalkerJson.encode(eval.records)
             resultingSession = finalSession
         }
 
-        if (deltaApplied > 0) {
-            ComplicationRefreshHelper.requestAllUpdates(context)
+        if (refreshComplications && deltaApplied > 0 && resultingSession != null) {
+            ComplicationRefreshHelper.requestDynamicForDiff(context, previousSession, resultingSession!!)
         }
-        return (resultingSession ?: currentSession()) to deltaApplied
+        return StepApplyResult(
+            session = resultingSession ?: currentSession(),
+            deltaSteps = deltaApplied,
+            wattsChanged = wattsChanged,
+            newlyUnlockedAchievement = newlyUnlockedAchievement
+        )
     }
 
     suspend fun syncDailyStepFloorFromHealthServices(dailyTotal: Long) {
         val today = LocalDate.now().toEpochDay()
-        var changed = false
+        var refreshDailyStepsComplication = false
         context.wearDataStore.edit { prefs ->
             prefs[Keys.LAST_DAILY_STEPS] = dailyTotal
             val prevDay = prefs[Keys.LAST_STEP_EPOCH_DAY]
@@ -223,17 +255,29 @@ class WearSessionRepository(private val context: Context) {
                     updatedAtEpochMs = maxOf(current.updatedAtEpochMs, System.currentTimeMillis())
                 )
                 prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(updated)
-                changed = true
+                refreshDailyStepsComplication = updated.showDailyStepsOnWatchFace
             }
         }
-        if (changed) {
-            ComplicationRefreshHelper.requestAllUpdates(context)
+        if (refreshDailyStepsComplication) {
+            ComplicationRefreshHelper.requestSteps(context)
         }
     }
 
     suspend fun setShowDailyStepsOnWatchFace(showDaily: Boolean) {
         val current = currentSession()
         saveSession(current.copy(showDailyStepsOnWatchFace = showDaily), refreshComplications = true)
+    }
+
+    suspend fun setTemperatureUnit(unit: TemperatureUnit): StrollSession {
+        val current = currentSession()
+        saveSession(
+            current.copy(
+                temperatureUnit = unit,
+                temperatureUnitManuallySet = true
+            ),
+            refreshComplications = true
+        )
+        return currentSession()
     }
 
     suspend fun addTestSteps(steps: Int = 100): StrollSession {
@@ -443,6 +487,7 @@ class WearSessionRepository(private val context: Context) {
         activePokemon = NationalDexCatalog.defaultStarterBox().first(),
         courseId = "refreshing_field",
         watts = 25,
+        temperatureUnit = TemperatureFormatter.defaultUnitForCountry(Locale.getDefault().country),
         lastCompanionTickEpochMs = System.currentTimeMillis(),
         lastEventText = "Ready for a stroll!"
     )

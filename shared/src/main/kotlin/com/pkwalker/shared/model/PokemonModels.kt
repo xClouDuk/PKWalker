@@ -21,6 +21,12 @@ enum class GrowthRate {
 }
 
 @Serializable
+enum class TemperatureUnit(val symbol: String, val label: String) {
+    CELSIUS("\u00B0C", "Celsius (\u00B0C)"),
+    FAHRENHEIT("\u00B0F", "Fahrenheit (\u00B0F)")
+}
+
+@Serializable
 enum class DisplayTheme {
     LCD_MONOCHROME,
     FULL_COLOR
@@ -168,5 +174,7 @@ data class StrollSession(
     val totalItemsFound: Int = 0,
     val totalGiftsReceived: Int = 0,
     val showDailyStepsOnWatchFace: Boolean = false,
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val temperatureUnitManuallySet: Boolean = false,
     val updatedAtEpochMs: Long = 0L
 )

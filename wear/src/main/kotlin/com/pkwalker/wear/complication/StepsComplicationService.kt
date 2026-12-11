@@ -18,9 +18,21 @@ class StepsComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData {
         val repo = WearSessionRepository(applicationContext)
         val syncClient = WearDataLayerClient(applicationContext)
-        runCatching { WatchHardwareStepReader.syncStepsNow(applicationContext, repo, syncClient) }
+        val stepRes = runCatching {
+            WatchHardwareStepReader.syncStepsNow(
+                context = applicationContext,
+                repository = repo,
+                syncClient = syncClient,
+                refreshComplications = false,
+                minReadIntervalMs = 60_000L
+            )
+        }.getOrNull()
 
-        val session = repo.currentSession()
+        if (stepRes?.wattsChanged == true) {
+            ComplicationRefreshHelper.requestWatts(applicationContext)
+        }
+
+        val session = stepRes?.session ?: repo.currentSession()
         val count = if (session.showDailyStepsOnWatchFace) {
             session.totalStepsToday
         } else {

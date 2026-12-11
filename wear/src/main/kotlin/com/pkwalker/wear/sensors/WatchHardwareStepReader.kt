@@ -7,8 +7,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.wear.data.StepApplyResult
 import com.pkwalker.wear.data.WearSessionRepository
 import com.pkwalker.wear.sync.WearDataLayerClient
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -19,7 +20,14 @@ import kotlin.coroutines.resume
 
 object WatchHardwareStepReader {
 
+    private const val ACHIEVEMENT_SYNC_INTERVAL_MS = 5L * 60_000L
     private val syncMutex = Mutex()
+
+    @Volatile
+    private var lastHardwareReadElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastAchievementSyncElapsedMs: Long = 0L
 
     fun hasActivityPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) ==
@@ -60,14 +68,42 @@ object WatchHardwareStepReader {
     suspend fun syncStepsNow(
         context: Context,
         repository: WearSessionRepository,
-        syncClient: WearDataLayerClient
-    ): Pair<StrollSession, Int> = syncMutex.withLock {
-        val reading = readLatestStepCounter(context) ?: return@withLock repository.currentSession() to 0
-        val (updated, delta) = repository.applyHardwareStepCounterReading(reading)
-        if (delta > 0) {
-            syncClient.pushSessionToPhone(updated)
-            syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
+        syncClient: WearDataLayerClient,
+        refreshComplications: Boolean = true,
+        minReadIntervalMs: Long = 0L
+    ): StepApplyResult = syncMutex.withLock {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (minReadIntervalMs > 0L && nowElapsed - lastHardwareReadElapsedMs < minReadIntervalMs) {
+            return@withLock StepApplyResult(
+                session = repository.currentSession(),
+                deltaSteps = 0,
+                wattsChanged = false,
+                newlyUnlockedAchievement = false
+            )
         }
-        updated to delta
+
+        lastHardwareReadElapsedMs = nowElapsed
+        val reading = readLatestStepCounter(context) ?: return@withLock StepApplyResult(
+            session = repository.currentSession(),
+            deltaSteps = 0,
+            wattsChanged = false,
+            newlyUnlockedAchievement = false
+        )
+        val result = repository.applyHardwareStepCounterReading(
+            sensorTotal = reading,
+            refreshComplications = refreshComplications
+        )
+        if (result.deltaSteps > 0) {
+            syncClient.pushSessionToPhone(result.session, urgent = false)
+            val achElapsed = SystemClock.elapsedRealtime() - lastAchievementSyncElapsedMs
+            if (result.newlyUnlockedAchievement || achElapsed >= ACHIEVEMENT_SYNC_INTERVAL_MS) {
+                lastAchievementSyncElapsedMs = SystemClock.elapsedRealtime()
+                syncClient.pushAchievementsToPhone(
+                    payload = repository.currentAchievementPayload(),
+                    urgent = result.newlyUnlockedAchievement
+                )
+            }
+        }
+        result
     }
 }
