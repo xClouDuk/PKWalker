@@ -2,7 +2,7 @@
 
 # PKWalker
 
-**A retro step-walking companion simulator, Wear OS 5+ Watch Face, and Android Companion Hub for circular smartwatches and Android foldables.**
+**A retro step-walking companion simulator, Wear OS 5+ Watch Face, and Android Companion Hub for circular smartwatches and Android phones, foldables included.**
 
 [![Wear OS 5+](https://img.shields.io/badge/Wear%20OS-5%2B-4285F4?logo=wearos&logoColor=white)](https://developer.android.com/wear)
 [![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about)
