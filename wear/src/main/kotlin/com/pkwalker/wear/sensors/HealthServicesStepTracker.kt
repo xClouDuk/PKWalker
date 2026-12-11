@@ -15,6 +15,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Registers both:
@@ -30,6 +33,8 @@ class HealthServicesStepTracker(
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val stepSensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
     private val syncClient by lazy { WearDataLayerClient(context) }
+    private val processMutex = Mutex()
+    private val highestSeenReading = AtomicLong(-1L)
 
     companion object {
         private const val FOREGROUND_SYNC_INTERVAL_MS = 15_000L
@@ -49,27 +54,37 @@ class HealthServicesStepTracker(
         override fun onSensorChanged(event: SensorEvent?) {
             if (event?.sensor?.type != Sensor.TYPE_STEP_COUNTER) return
             val total = event.values.firstOrNull()?.toLong() ?: return
+            if (total < 0L) return
+
+            while (true) {
+                val prev = highestSeenReading.get()
+                if (prev >= 0L && total <= prev) return
+                if (highestSeenReading.compareAndSet(prev, total)) break
+            }
+
             scope.launch {
-                val res = repository.applyHardwareStepCounterReading(total)
-                if (res.deltaSteps > 0) {
-                    val nowElapsed = SystemClock.elapsedRealtime()
-                    val shouldSyncSession =
-                        res.wattsChanged ||
+                processMutex.withLock {
+                    val res = repository.applyHardwareStepCounterReading(total)
+                    if (res.deltaSteps > 0) {
+                        val nowElapsed = SystemClock.elapsedRealtime()
+                        val shouldSyncSession =
+                            res.wattsChanged ||
+                                res.newlyUnlockedAchievement ||
+                                (nowElapsed - lastForegroundSyncElapsedMs >= FOREGROUND_SYNC_INTERVAL_MS)
+                        if (shouldSyncSession) {
+                            lastForegroundSyncElapsedMs = nowElapsed
+                            syncClient.pushSessionToPhone(res.session, urgent = false)
+                        }
+                        val shouldSyncAch =
                             res.newlyUnlockedAchievement ||
-                            (nowElapsed - lastForegroundSyncElapsedMs >= FOREGROUND_SYNC_INTERVAL_MS)
-                    if (shouldSyncSession) {
-                        lastForegroundSyncElapsedMs = nowElapsed
-                        syncClient.pushSessionToPhone(res.session, urgent = false)
-                    }
-                    val shouldSyncAch =
-                        res.newlyUnlockedAchievement ||
-                            (nowElapsed - lastAchievementSyncElapsedMs >= ACHIEVEMENT_SYNC_INTERVAL_MS)
-                    if (shouldSyncAch) {
-                        lastAchievementSyncElapsedMs = nowElapsed
-                        syncClient.pushAchievementsToPhone(
-                            payload = repository.currentAchievementPayload(),
-                            urgent = res.newlyUnlockedAchievement
-                        )
+                                (nowElapsed - lastAchievementSyncElapsedMs >= ACHIEVEMENT_SYNC_INTERVAL_MS)
+                        if (shouldSyncAch) {
+                            lastAchievementSyncElapsedMs = nowElapsed
+                            syncClient.pushAchievementsToPhone(
+                                payload = repository.currentAchievementPayload(),
+                                urgent = res.newlyUnlockedAchievement
+                            )
+                        }
                     }
                 }
             }
@@ -95,6 +110,7 @@ class HealthServicesStepTracker(
         if (!foregroundListening) return
         sensorManager.unregisterListener(sensorListener)
         foregroundListening = false
+        highestSeenReading.set(-1L)
     }
 
     fun unregister() {

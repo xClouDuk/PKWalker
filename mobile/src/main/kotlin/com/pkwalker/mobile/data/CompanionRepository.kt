@@ -20,6 +20,7 @@ import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
 import com.pkwalker.shared.engine.RadarStartResult
+import com.pkwalker.shared.engine.StepCounterDeltaCalculator
 import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StrollSession
@@ -67,6 +68,8 @@ data class CompanionState(
     val rareCaughtCount: Int = 0,
     val phoneWalkerModeEnabled: Boolean = false,
     val lastPhoneStepCounterValue: Long = -1L,
+    val lastPhoneBootCount: Int = -1,
+    val lastPhoneStepTimestampMs: Long = 0L,
     val autoCheckUpdates: Boolean = true,
     val lastUpdateCheckEpochMs: Long = 0L,
     val latestKnownReleaseTag: String? = null,
@@ -169,6 +172,8 @@ class CompanionRepository(private val context: Context) {
             state.copy(
                 phoneWalkerModeEnabled = enabled,
                 lastPhoneStepCounterValue = -1L,
+                lastPhoneBootCount = -1,
+                lastPhoneStepTimestampMs = 0L,
                 lastStatusBanner = if (enabled) {
                     "Phone Walker Mode ON — steps now track directly on your phone & sync to watch."
                 } else {
@@ -178,33 +183,50 @@ class CompanionRepository(private val context: Context) {
         }
     }
 
-    suspend fun applyPhoneStepCounterReading(sensorTotal: Long): StrollSession? {
+    suspend fun applyPhoneStepCounterReading(
+        sensorTotal: Long,
+        bootCount: Int
+    ): Pair<StrollSession?, Boolean> {
         var pushedSession: StrollSession? = null
+        var wattsChanged = false
         update { state ->
             if (!state.phoneWalkerModeEnabled) return@update state
-            val prev = state.lastPhoneStepCounterValue
-            if (prev < 0L) {
-                return@update state.copy(lastPhoneStepCounterValue = sensorTotal)
-            }
-            val delta = if (sensorTotal >= prev) {
-                (sensorTotal - prev).toInt().coerceIn(0, 50_000)
-            } else {
-                sensorTotal.toInt().coerceIn(0, 50_000)
-            }
-            if (delta == 0) {
-                return@update state.copy(lastPhoneStepCounterValue = sensorTotal)
-            }
             val now = System.currentTimeMillis()
+            val outcome = StepCounterDeltaCalculator.computeDelta(
+                previousReading = state.lastPhoneStepCounterValue,
+                currentReading = sensorTotal,
+                previousBootCount = state.lastPhoneBootCount,
+                currentBootCount = bootCount,
+                previousTimestampMs = state.lastPhoneStepTimestampMs,
+                nowMs = now
+            )
+            if (outcome.deltaSteps == 0) {
+                if (outcome.newBaselineReading == state.lastPhoneStepCounterValue &&
+                    outcome.newBootCount == state.lastPhoneBootCount &&
+                    outcome.newTimestampMs == state.lastPhoneStepTimestampMs
+                ) {
+                    return@update state
+                }
+                return@update state.copy(
+                    lastPhoneStepCounterValue = outcome.newBaselineReading,
+                    lastPhoneBootCount = outcome.newBootCount,
+                    lastPhoneStepTimestampMs = outcome.newTimestampMs
+                )
+            }
             val timed = accumulateCompanionTime(state.watchSession, now)
-            val stepped = PkWalkerEngine.applySteps(timed, delta, nowEpochMs = now).session
+            val stepped = PkWalkerEngine.applySteps(timed, outcome.deltaSteps, nowEpochMs = now)
+                .session
                 .copy(updatedAtEpochMs = now)
+            wattsChanged = stepped.watts != state.watchSession.watts
             pushedSession = stepped
             state.copy(
                 watchSession = stepped,
-                lastPhoneStepCounterValue = sensorTotal
+                lastPhoneStepCounterValue = outcome.newBaselineReading,
+                lastPhoneBootCount = outcome.newBootCount,
+                lastPhoneStepTimestampMs = outcome.newTimestampMs
             )
         }
-        return pushedSession
+        return pushedSession to wattsChanged
     }
 
     suspend fun startLocalStroll(pokemon: WalkerPokemon, statusBanner: String): StrollSession {

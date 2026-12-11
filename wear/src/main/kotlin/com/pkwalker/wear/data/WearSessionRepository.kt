@@ -1,9 +1,11 @@
 package com.pkwalker.wear.data
 
 import android.content.Context
+import android.provider.Settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -19,6 +21,7 @@ import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
 import com.pkwalker.shared.engine.RadarStartResult
+import com.pkwalker.shared.engine.StepCounterDeltaCalculator
 import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StrollSession
@@ -52,6 +55,8 @@ class WearSessionRepository(private val context: Context) {
         val SESSION_JSON = stringPreferencesKey("session_json")
         val LAST_DAILY_STEPS = longPreferencesKey("last_daily_steps")
         val LAST_HW_STEP_COUNTER = longPreferencesKey("last_hw_step_counter")
+        val LAST_HW_BOOT_COUNT = intPreferencesKey("last_hw_boot_count")
+        val LAST_HW_STEP_TS = longPreferencesKey("last_hw_step_ts")
         val LAST_STEP_EPOCH_DAY = longPreferencesKey("last_step_epoch_day")
         val ACHIEVEMENTS_JSON = stringPreferencesKey("achievements_json")
     }
@@ -165,6 +170,9 @@ class WearSessionRepository(private val context: Context) {
     ): StepApplyResult {
         val now = System.currentTimeMillis()
         val today = LocalDate.now().toEpochDay()
+        val currentBootCount = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        }.getOrDefault(-1)
         var deltaApplied = 0
         var wattsChanged = false
         var newlyUnlockedAchievement = false
@@ -182,10 +190,28 @@ class WearSessionRepository(private val context: Context) {
             prefs[Keys.LAST_STEP_EPOCH_DAY] = today
 
             val baseSession = if (dayChanged) current.copy(totalStepsToday = 0) else current
-            val prevReading = prefs[Keys.LAST_HW_STEP_COUNTER]
-            prefs[Keys.LAST_HW_STEP_COUNTER] = sensorTotal
+            val prevReading = prefs[Keys.LAST_HW_STEP_COUNTER] ?: -1L
+            val prevBootCount = prefs[Keys.LAST_HW_BOOT_COUNT] ?: -1
+            val prevTs = prefs[Keys.LAST_HW_STEP_TS] ?: 0L
 
-            if (prevReading == null) {
+            val outcome = StepCounterDeltaCalculator.computeDelta(
+                previousReading = prevReading,
+                currentReading = sensorTotal,
+                previousBootCount = prevBootCount,
+                currentBootCount = currentBootCount,
+                previousTimestampMs = prevTs,
+                nowMs = now
+            )
+
+            prefs[Keys.LAST_HW_STEP_COUNTER] = outcome.newBaselineReading
+            if (outcome.newBootCount >= 0) {
+                prefs[Keys.LAST_HW_BOOT_COUNT] = outcome.newBootCount
+            }
+            if (outcome.newTimestampMs > 0L) {
+                prefs[Keys.LAST_HW_STEP_TS] = outcome.newTimestampMs
+            }
+
+            if (outcome.deltaSteps <= 0) {
                 val timed = accumulateCompanionTime(baseSession, now)
                 if (dayChanged) {
                     prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(timed)
@@ -194,19 +220,8 @@ class WearSessionRepository(private val context: Context) {
                 return@edit
             }
 
-            val delta = if (sensorTotal >= prevReading) {
-                (sensorTotal - prevReading).toInt().coerceIn(0, 50_000)
-            } else {
-                // Device rebooted: hardware counter reset to 0..sensorTotal
-                sensorTotal.toInt().coerceIn(0, 50_000)
-            }
-            deltaApplied = delta
-
-            val stepped = if (delta > 0) {
-                PkWalkerEngine.applySteps(baseSession, delta, nowEpochMs = now).session
-            } else {
-                baseSession
-            }
+            deltaApplied = outcome.deltaSteps
+            val stepped = PkWalkerEngine.applySteps(baseSession, deltaApplied, nowEpochMs = now).session
             val timed = accumulateCompanionTime(stepped, now)
             val existingRecords = prefs[Keys.ACHIEVEMENTS_JSON]?.let {
                 runCatching { PkWalkerJson.decode<Map<String, AchievementProgressRecord>>(it) }.getOrNull()

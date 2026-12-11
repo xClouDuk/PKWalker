@@ -141,23 +141,75 @@
         <!-- ================================================================ -->
         <!-- TOP METRICS: BATTERY % + WEATHER COMPLICATION (Aligned in AOD)   -->
         <!-- ================================================================ -->
-        <PartText x="92" y="98" width="128" height="32" alpha="255">
-            <Variant mode="AMBIENT" target="alpha" value="0" />
-            <Text align="START" ellipsis="TRUE">
-                <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FF1B1F1B">
-                    <Template>BAT %s%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
-                </Font>
-            </Text>
-        </PartText>
-
-        <PartText x="92" y="98" width="128" height="32" alpha="0">
-            <Variant mode="AMBIENT" target="alpha" value="220" />
-            <Text align="START" ellipsis="TRUE">
-                <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FFB0BEC5">
-                    <Template>BAT %s%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
-                </Font>
-            </Text>
-        </PartText>
+        <!-- Slot 8: System Watch Battery Complication (updates reliably in AOD via Wear OS system provider) -->
+        <ComplicationSlot
+            slotId="8"
+            name="@string/slot_battery_name"
+            x="92"
+            y="98"
+            width="128"
+            height="32"
+            supportedTypes="RANGED_VALUE SHORT_TEXT"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="128" height="32" />
+            <DefaultProviderPolicy
+                defaultSystemProvider="WATCH_BATTERY"
+                defaultSystemProviderType="RANGED_VALUE" />
+            <Complication type="RANGED_VALUE">
+                <PartText x="0" y="0" width="128" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FF1B1F1B">
+                            <Template>BAT %d%%<Parameter expression="round([COMPLICATION.RANGED_VALUE_VALUE])" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="0" width="128" height="32" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="220" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FFB0BEC5">
+                            <Template>BAT %d%%<Parameter expression="round([COMPLICATION.RANGED_VALUE_VALUE])" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="128" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FF1B1F1B">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="0" width="128" height="32" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="220" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FFB0BEC5">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="EMPTY">
+                <PartText x="0" y="0" width="128" height="32" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FF1B1F1B">
+                            <Template>BAT %s%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="0" y="0" width="128" height="32" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="220" />
+                    <Text align="START" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="19" weight="BOLD" color="#FFB0BEC5">
+                            <Template>BAT %s%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
 
         <!-- Slot 3: Weather Badge (y=0 inside slot for both Active and AOD so never clipped) -->
         <ComplicationSlot

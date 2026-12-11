@@ -148,9 +148,9 @@ fun PhoneWalkerScreen(
                         Text("Phone Step Tracking (Standalone)", fontWeight = FontWeight.Bold)
                         val syncSummary = when {
                             connectedWatches.isNotEmpty() && state.phoneWalkerModeEnabled ->
-                                "Active on Phone + synced to ${connectedWatches.joinToString()}"
+                                "Active on Phone + synced to ${connectedWatches.joinToString()} (turn OFF while wearing watch to avoid double-counting)"
                             connectedWatches.isNotEmpty() ->
-                                "Using ${connectedWatches.joinToString()} as primary pedometer (enable to also count phone steps)"
+                                "Using ${connectedWatches.joinToString()} as primary pedometer (enable only when walking without your watch)"
                             state.phoneWalkerModeEnabled ->
                                 "Standalone Phone Mode active — no smartwatch required"
                             else ->

@@ -169,7 +169,7 @@ fun WalkerDashboardScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Phone Walker Mode (Standalone)", fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = "Track steps directly on your phone (no watch needed). Still syncs bidirectionally with any connected watch.",
+                                text = "For walking without a smartwatch. Leave OFF while wearing your paired watch so steps aren't counted twice.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }

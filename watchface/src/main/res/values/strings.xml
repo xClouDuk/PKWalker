@@ -8,6 +8,7 @@
     <string name="slot_steps_name">Steps Counter</string>
     <string name="slot_watts_name">Watts Counter</string>
     <string name="slot_weather_name">Weather Badge</string>
+    <string name="slot_battery_name">Watch Battery</string>
     <string name="slot_radar_name">PK Radar Button</string>
     <string name="slot_dowsing_name">Dowsing Button</string>
     <string name="slot_bag_name">Bag &amp; Config Button</string>
