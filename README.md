@@ -2,7 +2,7 @@
 
 # PKWalker
 
-**A retro step-walking companion simulator, Wear OS 5+ Watch Face, and Android Companion Hub for circular smartwatches and Android foldables.**
+**A retro step-walking companion simulator, Wear OS 5+ Watch Face, and Android Companion Hub for circular smartwatches and Android phones, foldables included.**
 
 [![Wear OS 5+](https://img.shields.io/badge/Wear%20OS-5%2B-4285F4?logo=wearos&logoColor=white)](https://developer.android.com/wear)
 [![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/about)
@@ -33,6 +33,9 @@
 **PKWalker** brings the classic handheld step-walking experience to modern smartwatches and Android phones. Your smartwatch acts as the live pedometer, watch face, and minigame device, while the Android companion app serves as your storage Box, **PKPark** habitat, **Awards** hub, **PKForge** file bridge, and **3DS / DSi / Switch** Wi-Fi transfer hub.
 
 > Tested on **Google Pixel Watch 3** (Wear OS 5) and **Google Pixel 10 Pro Fold** (adaptive folded & unfolded layouts), and designed to scale cleanly across round Wear OS watches including the **Samsung Galaxy Watch** family.
+
+https://github.com/user-attachments/assets/3d9bf759-6331-48c8-a53b-1e4d838bcbe4
+
 
 ---
 
