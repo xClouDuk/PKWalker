@@ -34,6 +34,9 @@
 
 > Tested on **Google Pixel Watch 3** (Wear OS 5) and **Google Pixel 10 Pro Fold** (adaptive folded & unfolded layouts), and designed to scale cleanly across round Wear OS watches including the **Samsung Galaxy Watch** family.
 
+https://github.com/user-attachments/assets/3d9bf759-6331-48c8-a53b-1e4d838bcbe4
+
+
 ---
 
 ## Features
