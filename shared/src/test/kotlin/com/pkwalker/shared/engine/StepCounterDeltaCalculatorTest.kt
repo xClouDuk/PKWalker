@@ -22,18 +22,31 @@ class StepCounterDeltaCalculatorTest {
         assertEquals(12, initial.newBootCount)
         assertTrue(initial.rebaselined)
 
-        val upgrade = StepCounterDeltaCalculator.computeDelta(
+        val upgradeForward = StepCounterDeltaCalculator.computeDelta(
             previousReading = 6_200L,
-            currentReading = 6_450L,
+            currentReading = 6_250L,
             previousBootCount = -1,
             currentBootCount = 12,
             previousTimestampMs = 900_000L,
             nowMs = 1_000_000L
         )
-        assertEquals(0, upgrade.deltaSteps)
-        assertEquals(6_450L, upgrade.newBaselineReading)
-        assertEquals(12, upgrade.newBootCount)
-        assertTrue(upgrade.rebaselined)
+        assertEquals(50, upgradeForward.deltaSteps)
+        assertEquals(6_250L, upgradeForward.newBaselineReading)
+        assertEquals(12, upgradeForward.newBootCount)
+        assertFalse(upgradeForward.rebaselined)
+
+        val upgradeReset = StepCounterDeltaCalculator.computeDelta(
+            previousReading = 6_200L,
+            currentReading = 120L,
+            previousBootCount = -1,
+            currentBootCount = 12,
+            previousTimestampMs = 900_000L,
+            nowMs = 1_000_000L
+        )
+        assertEquals(0, upgradeReset.deltaSteps)
+        assertEquals(120L, upgradeReset.newBaselineReading)
+        assertEquals(12, upgradeReset.newBootCount)
+        assertTrue(upgradeReset.rebaselined)
     }
 
     @Test

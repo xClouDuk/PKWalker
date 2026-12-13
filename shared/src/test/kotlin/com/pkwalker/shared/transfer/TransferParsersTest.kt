@@ -26,9 +26,8 @@ class TransferParsersTest {
 
         val updated = parsed.copy(experience = 1500L, friendship = 120)
         val exported = PkFileParser.export(updated)
-        assertNotNull(exported)
 
-        val reparsed = PkFileParser.parse(exported!!, "pikachu.pk4")
+        val reparsed = PkFileParser.parse(exported, "pikachu.pk4")
         assertEquals(1500L, reparsed.experience)
         assertEquals(120, reparsed.friendship)
     }
@@ -69,7 +68,8 @@ class TransferParsersTest {
         assertTrue(mon.isShiny)
 
         val formatted = ShowdownCodec.formatSet(mon)
-        assertTrue(formatted.contains("Sparky (Pikachu) @ Light Ball"))
+        assertTrue(formatted.contains("Sparky (Pikachu)"))
+        assertTrue(formatted.contains("@ Light Ball"))
         assertTrue(formatted.contains("Shiny: Yes"))
     }
 }

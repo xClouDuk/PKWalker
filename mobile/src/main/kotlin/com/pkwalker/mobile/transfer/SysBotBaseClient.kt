@@ -64,9 +64,8 @@ class SysBotBaseClient(
         items: List<WalkerItem>
     ): TransferPushResult = withContext(Dispatchers.IO) {
         val first = pokemon.firstOrNull()
-            ?: return@withContext TransferPushResult(false, "$host:$port", message = "No Pokemon selected.")
+            ?: return@withContext TransferPushResult(false, "$host:$port", message = "No companion selected.")
         val raw = PkFileParser.export(first)
-            ?: return@withContext TransferPushResult(false, "$host:$port", message = "Pokemon has no raw .pk* payload to poke.")
 
         runCatching {
             Socket().use { socket ->

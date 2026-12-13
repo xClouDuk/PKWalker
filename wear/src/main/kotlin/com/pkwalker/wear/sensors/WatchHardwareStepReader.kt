@@ -9,6 +9,8 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.pkwalker.shared.model.StepTrackingSource
+import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.wear.data.StepApplyResult
 import com.pkwalker.wear.data.WearSessionRepository
 import com.pkwalker.wear.sync.WearDataLayerClient
@@ -20,7 +22,8 @@ import kotlin.coroutines.resume
 
 object WatchHardwareStepReader {
 
-    private const val ACHIEVEMENT_SYNC_INTERVAL_MS = 5L * 60_000L
+    private const val ACHIEVEMENT_SYNC_RESPONSIVE_MS = 5L * 60_000L
+    private const val ACHIEVEMENT_SYNC_BATTERY_SAVER_MS = 15L * 60_000L
     private val syncMutex = Mutex()
 
     @Volatile
@@ -43,7 +46,7 @@ object WatchHardwareStepReader {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return null
 
-        return withTimeoutOrNull(800L) {
+        return withTimeoutOrNull(1500L) {
             suspendCancellableCoroutine { cont ->
                 val listener = object : SensorEventListener {
                     override fun onSensorChanged(event: SensorEvent?) {
@@ -72,31 +75,47 @@ object WatchHardwareStepReader {
         refreshComplications: Boolean = true,
         minReadIntervalMs: Long = 0L
     ): StepApplyResult = syncMutex.withLock {
-        val nowElapsed = SystemClock.elapsedRealtime()
-        if (minReadIntervalMs > 0L && nowElapsed - lastHardwareReadElapsedMs < minReadIntervalMs) {
+        val current = repository.currentSession()
+        if (current.stepTrackingSource == StepTrackingSource.HEALTH_APP) {
             return@withLock StepApplyResult(
-                session = repository.currentSession(),
+                session = current,
                 deltaSteps = 0,
                 wattsChanged = false,
-                newlyUnlockedAchievement = false
+                newlyUnlockedAchievement = false,
+                sensorReadSucceeded = false
             )
         }
 
-        lastHardwareReadElapsedMs = nowElapsed
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (minReadIntervalMs > 0L && nowElapsed - lastHardwareReadElapsedMs < minReadIntervalMs) {
+            return@withLock StepApplyResult(
+                session = current,
+                deltaSteps = 0,
+                wattsChanged = false,
+                newlyUnlockedAchievement = false,
+                sensorReadSucceeded = false
+            )
+        }
+
         val reading = readLatestStepCounter(context) ?: return@withLock StepApplyResult(
-            session = repository.currentSession(),
+            session = current,
             deltaSteps = 0,
             wattsChanged = false,
-            newlyUnlockedAchievement = false
+            newlyUnlockedAchievement = false,
+            sensorReadSucceeded = false
         )
+        lastHardwareReadElapsedMs = SystemClock.elapsedRealtime()
+
         val result = repository.applyHardwareStepCounterReading(
             sensorTotal = reading,
             refreshComplications = refreshComplications
         )
         if (result.deltaSteps > 0) {
-            syncClient.pushSessionToPhone(result.session, urgent = false)
+            val isBatterySaver = result.session.syncPerformanceMode == SyncPerformanceMode.BATTERY_SAVER
+            syncClient.pushSessionToPhone(result.session, urgent = !isBatterySaver)
+            val achInterval = if (isBatterySaver) ACHIEVEMENT_SYNC_BATTERY_SAVER_MS else ACHIEVEMENT_SYNC_RESPONSIVE_MS
             val achElapsed = SystemClock.elapsedRealtime() - lastAchievementSyncElapsedMs
-            if (result.newlyUnlockedAchievement || achElapsed >= ACHIEVEMENT_SYNC_INTERVAL_MS) {
+            if (result.newlyUnlockedAchievement || achElapsed >= achInterval) {
                 lastAchievementSyncElapsedMs = SystemClock.elapsedRealtime()
                 syncClient.pushAchievementsToPhone(
                     payload = repository.currentAchievementPayload(),

@@ -55,6 +55,12 @@ enum class RadarBattleAction {
     THROW_BALL
 }
 
+enum class WildRadarMove {
+    ATTACK,
+    EVADE,
+    FLEE
+}
+
 data class PokeRadarBattleState(
     val wildPokemon: WalkerPokemon,
     val wildHp: Int = 4,
@@ -345,12 +351,16 @@ object PkWalkerEngine {
             SHINY_ODDS_BASE
         }
         val shinyRoll = rng.nextInt(shinyDenominator) == 0
-        // Wild visitors caught on a route always join with 70 friendship.
+        // Wild visitors caught on a route always join with 70 friendship and user's current OT.
         val wild = NationalDexCatalog.createPokemon(
             dexNumber = encounter.speciesId,
             level = encounter.level,
             isShiny = shinyRoll,
-            source = "PK Radar (${course.name})"
+            source = "PK Radar (${course.name})",
+            otName = session.trainerOtName,
+            otId = session.trainerTid,
+            otSecretId = session.trainerSid,
+            rng = rng
         ).copy(friendship = 70)
         val weatherBoosted = session.weather.enabled && isWeatherAligned(session.weather, wild.types)
         val shinyPrefix = if (shinyRoll) "★ Sparkling " else ""
@@ -376,89 +386,164 @@ object PkWalkerEngine {
         )
     }
 
+    fun catchChanceForHp(wildHp: Int): Double = when (wildHp.coerceIn(1, 4)) {
+        4 -> 0.1756
+        3 -> 0.2875
+        2 -> 0.4930
+        else -> 0.9127
+    }
+
     fun stepRadarBattle(
         state: PokeRadarBattleState,
         action: RadarBattleAction,
-        rng: Random = Random.Default
+        rng: Random = Random.Default,
+        forcedWildMove: WildRadarMove? = null
     ): PokeRadarBattleState {
         if (state.finished) return state
 
-        return when (action) {
-            RadarBattleAction.ATTACK -> {
-                val wildAttacks = rng.nextInt(100) < 60
-                val newWildHp = (state.wildHp - 1).coerceAtLeast(0)
-                val newPartnerHp = if (wildAttacks) (state.partnerHp - 1).coerceAtLeast(0) else state.partnerHp
-                when {
-                    newWildHp == 0 -> state.copy(
-                        wildHp = 0,
-                        partnerHp = newPartnerHp,
+        if (action == RadarBattleAction.THROW_BALL) {
+            val catchChance = catchChanceForHp(state.wildHp)
+            val caught = rng.nextDouble() < catchChance
+            return if (caught) {
+                state.copy(
+                    finished = true,
+                    caught = true,
+                    message = "Gotcha! ${state.wildPokemon.speciesName} joined!"
+                )
+            } else {
+                val flee = rng.nextInt(100) < 30
+                if (flee) {
+                    state.copy(
                         finished = true,
                         caught = false,
-                        message = "Wild ${state.wildPokemon.speciesName} fainted!"
+                        message = "Oh no! ${state.wildPokemon.speciesName} broke free & fled!"
                     )
-                    newPartnerHp == 0 -> state.copy(
-                        wildHp = newWildHp,
-                        partnerHp = 0,
-                        finished = true,
-                        caught = false,
-                        message = "Partner got tired! Wild ${state.wildPokemon.speciesName} fled."
-                    )
-                    else -> state.copy(
-                        wildHp = newWildHp,
-                        partnerHp = newPartnerHp,
-                        message = "Hit ${state.wildPokemon.speciesName}! HP $newWildHp/${state.maxWildHp}"
+                } else {
+                    state.copy(
+                        message = "${state.wildPokemon.speciesName} broke free! Try weakening it."
                     )
                 }
             }
+        }
 
-            RadarBattleAction.EVADE -> {
-                val wildCritChance = rng.nextInt(100) < 35
-                if (wildCritChance) {
-                    val newWildHp = (state.wildHp - 2).coerceAtLeast(0)
+        val wildMove = forcedWildMove ?: when (val roll = rng.nextInt(100)) {
+            in 0..49 -> WildRadarMove.ATTACK
+            in 50..79 -> WildRadarMove.EVADE
+            else -> WildRadarMove.FLEE
+        }
+
+        return when (action) {
+            RadarBattleAction.ATTACK -> when (wildMove) {
+                WildRadarMove.ATTACK -> {
+                    // Both Attack: your companion hits first for 1 HP.
+                    val newWildHp = (state.wildHp - 1).coerceAtLeast(0)
                     if (newWildHp == 0) {
                         state.copy(
                             wildHp = 0,
                             finished = true,
                             caught = false,
-                            message = "Countered! Wild ${state.wildPokemon.speciesName} fainted."
+                            message = "Wild ${state.wildPokemon.speciesName} fainted!"
+                        )
+                    } else {
+                        val newPartnerHp = (state.partnerHp - 1).coerceAtLeast(0)
+                        if (newPartnerHp == 0) {
+                            state.copy(
+                                wildHp = newWildHp,
+                                partnerHp = 0,
+                                finished = true,
+                                caught = false,
+                                message = "Both attacked! Partner got tired & ${state.wildPokemon.speciesName} fled."
+                            )
+                        } else {
+                            state.copy(
+                                wildHp = newWildHp,
+                                partnerHp = newPartnerHp,
+                                message = "Both attacked (-1 HP each)! Wild HP $newWildHp/${state.maxWildHp}"
+                            )
+                        }
+                    }
+                }
+
+                WildRadarMove.EVADE -> {
+                    // You Attack, Wild Evades: your attack misses and the wild counterattacks for 1 HP.
+                    val newPartnerHp = (state.partnerHp - 1).coerceAtLeast(0)
+                    if (newPartnerHp == 0) {
+                        state.copy(
+                            partnerHp = 0,
+                            finished = true,
+                            caught = false,
+                            message = "Wild evaded & countered! Partner got tired & ${state.wildPokemon.speciesName} fled."
+                        )
+                    } else {
+                        state.copy(
+                            partnerHp = newPartnerHp,
+                            message = "${state.wildPokemon.speciesName} evaded & countered (-1 HP)!"
+                        )
+                    }
+                }
+
+                WildRadarMove.FLEE -> {
+                    // You Attack, Wild Flees: critical chase for 2 HP, while wild hits you for 1 HP.
+                    val newWildHp = (state.wildHp - 2).coerceAtLeast(0)
+                    val newPartnerHp = (state.partnerHp - 1).coerceAtLeast(0)
+                    when {
+                        newWildHp == 0 -> state.copy(
+                            wildHp = 0,
+                            partnerHp = newPartnerHp,
+                            finished = true,
+                            caught = false,
+                            message = "Critical chase (-2 HP)! Wild ${state.wildPokemon.speciesName} fainted!"
+                        )
+                        newPartnerHp == 0 -> state.copy(
+                            wildHp = newWildHp,
+                            partnerHp = 0,
+                            finished = true,
+                            caught = false,
+                            message = "Chased (-2 HP), took -1 HP! Partner got tired & wild fled."
+                        )
+                        else -> state.copy(
+                            wildHp = newWildHp,
+                            partnerHp = newPartnerHp,
+                            message = "Wild tried to flee! Chased for -2 HP (took -1 HP). Wild HP $newWildHp/${state.maxWildHp}"
+                        )
+                    }
+                }
+            }
+
+            RadarBattleAction.EVADE -> when (wildMove) {
+                WildRadarMove.ATTACK -> {
+                    // You Evade, Wild Attacks: dodge and counterattack for 1 HP without taking damage.
+                    val newWildHp = (state.wildHp - 1).coerceAtLeast(0)
+                    if (newWildHp == 0) {
+                        state.copy(
+                            wildHp = 0,
+                            finished = true,
+                            caught = false,
+                            message = "Evaded & countered! Wild ${state.wildPokemon.speciesName} fainted!"
                         )
                     } else {
                         state.copy(
                             wildHp = newWildHp,
-                            message = "Dodged & countered! Wild HP $newWildHp/${state.maxWildHp}"
+                            message = "Evaded & countered (-1 HP)! Wild HP $newWildHp/${state.maxWildHp}"
                         )
                     }
-                } else {
-                    state.copy(message = "Evaded safely! Ready to catch.")
+                }
+
+                WildRadarMove.EVADE -> {
+                    // Both Evade: staredown with 0 HP damage dealt.
+                    state.copy(message = "Staredown! Neither side took damage.")
+                }
+
+                WildRadarMove.FLEE -> {
+                    state.copy(
+                        finished = true,
+                        caught = false,
+                        message = "You evaded and ${state.wildPokemon.speciesName} slipped away!"
+                    )
                 }
             }
 
-            RadarBattleAction.THROW_BALL -> {
-                val hpFactor = (state.maxWildHp - state.wildHp + 1) * 20
-                val weatherBonus = if (state.weatherBoosted) 10 else 0
-                val catchRate = (35 + hpFactor + weatherBonus).coerceAtMost(95)
-                val caught = rng.nextInt(100) < catchRate
-                if (caught) {
-                    state.copy(
-                        finished = true,
-                        caught = true,
-                        message = "Gotcha! ${state.wildPokemon.speciesName} joined!"
-                    )
-                } else {
-                    val flee = rng.nextInt(100) < 30
-                    if (flee) {
-                        state.copy(
-                            finished = true,
-                            caught = false,
-                            message = "Oh no! ${state.wildPokemon.speciesName} broke free & fled!"
-                        )
-                    } else {
-                        state.copy(
-                            message = "${state.wildPokemon.speciesName} broke free! Try weakening it."
-                        )
-                    }
-                }
-            }
+            RadarBattleAction.THROW_BALL -> state
         }
     }
 
@@ -566,7 +651,8 @@ object PkWalkerEngine {
             updatedPartner = partner.copy(
                 level = computedLevel,
                 experience = cappedExp,
-                friendship = (partner.friendship + friendshipGain).coerceAtMost(255)
+                friendship = (partner.friendship + friendshipGain).coerceAtMost(255),
+                stepsWalkedWith = partner.stepsWalkedWith + session.stepsThisStroll.toLong()
             )
         } else {
             levelsApplied = 0
@@ -604,6 +690,14 @@ object PkWalkerEngine {
      */
     fun mergeSyncedSession(local: StrollSession, incoming: StrollSession): StrollSession {
         val base = if (incoming.updatedAtEpochMs >= local.updatedAtEpochMs) incoming else local
+        val (mergedHealthDay, mergedHealthDaily) = when {
+            local.lastHealthEpochDay > incoming.lastHealthEpochDay ->
+                local.lastHealthEpochDay to local.lastHealthDailySteps
+            incoming.lastHealthEpochDay > local.lastHealthEpochDay ->
+                incoming.lastHealthEpochDay to incoming.lastHealthDailySteps
+            else ->
+                local.lastHealthEpochDay to maxOf(local.lastHealthDailySteps, incoming.lastHealthDailySteps)
+        }
         return base.copy(
             lifetimeSteps = maxOf(local.lifetimeSteps, incoming.lifetimeSteps),
             lifetimeWatts = maxOf(local.lifetimeWatts, incoming.lifetimeWatts),
@@ -614,6 +708,8 @@ object PkWalkerEngine {
             shinyEncountered = maxOf(local.shinyEncountered, incoming.shinyEncountered),
             totalItemsFound = maxOf(local.totalItemsFound, incoming.totalItemsFound),
             totalGiftsReceived = maxOf(local.totalGiftsReceived, incoming.totalGiftsReceived),
+            lastHealthDailySteps = mergedHealthDaily,
+            lastHealthEpochDay = mergedHealthDay,
             updatedAtEpochMs = maxOf(local.updatedAtEpochMs, incoming.updatedAtEpochMs)
         )
     }

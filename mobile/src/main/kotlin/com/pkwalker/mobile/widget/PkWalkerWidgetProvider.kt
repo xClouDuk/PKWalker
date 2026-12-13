@@ -238,24 +238,36 @@ class PkWalkerWidgetProvider : AppWidgetProvider() {
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val cx = size / 2f
-            val cy = size / 2f
-            val r = size * 0.36f
+            val ink = if (isLcd) Color.rgb(15, 56, 15) else Color.rgb(30, 41, 59)
+            val accent = if (isLcd) Color.rgb(15, 56, 15) else Color.rgb(20, 184, 166)
+            val screenBg = if (isLcd) Color.rgb(155, 188, 15) else Color.rgb(163, 201, 56)
 
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 8f
-            paint.color = if (isLcd) Color.rgb(15, 56, 15) else Color.rgb(30, 41, 59)
-            canvas.drawCircle(cx, cy, r, paint)
-
-            canvas.drawLine(cx - r, cy, cx + r, cy, paint)
+            paint.strokeWidth = 7f
+            paint.color = ink
+            canvas.drawRoundRect(20f, 16f, 108f, 112f, 18f, 18f, paint)
 
             paint.style = Paint.Style.FILL
-            paint.color = if (isLcd) Color.rgb(155, 188, 15) else Color.WHITE
-            canvas.drawCircle(cx, cy, 12f, paint)
+            paint.color = screenBg
+            canvas.drawRoundRect(30f, 26f, 98f, 76f, 8f, 8f, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 6f
-            paint.color = if (isLcd) Color.rgb(15, 56, 15) else Color.rgb(211, 47, 47)
-            canvas.drawCircle(cx, cy, 12f, paint)
+            paint.strokeWidth = 4f
+            paint.color = ink
+            canvas.drawRoundRect(30f, 26f, 98f, 76f, 8f, 8f, paint)
+
+            val path = android.graphics.Path().apply {
+                moveTo(64f, 34f)
+                lineTo(80f, 51f)
+                lineTo(64f, 68f)
+                lineTo(48f, 51f)
+                close()
+            }
+            paint.style = Paint.Style.FILL
+            paint.color = ink
+            canvas.drawPath(path, paint)
+
+            paint.color = accent
+            canvas.drawCircle(64f, 94f, 7.5f, paint)
             return bmp
         }
     }

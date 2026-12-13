@@ -17,9 +17,9 @@ import java.util.zip.ZipInputStream
 
 /**
  * Interop manager for official PKForge (github.com/sofianeelhor/PKForge):
- * - Imports/Exports `.pk4`..`.pk9` individual Pokemon files
+ * - Imports/Exports `.pk4`..`.pk9` individual companion files
  * - Imports/Exports PKSM `.bnk` bank files
- * - Imports/Exports Pokemon Showdown text sets
+ * - Imports/Exports Showdown text sets
  * - Imports custom user sprite packs (PNG files or ZIP archive of `<dex>.png`)
  */
 class PkForgeInteropManager(private val context: Context) {
@@ -35,7 +35,7 @@ class PkForgeInteropManager(private val context: Context) {
                 TransferPullResult(
                     sourceLabel = fileName,
                     pokemon = parsed.pokemon,
-                    notes = "Imported ${parsed.pokemon.size} Pokemon from PKSM bank ($fileName)."
+                    notes = "Imported ${parsed.pokemon.size} companions from PKSM bank ($fileName)."
                 )
             }
             SaveKind.SINGLE_PK -> {
@@ -54,7 +54,7 @@ class PkForgeInteropManager(private val context: Context) {
                     TransferPullResult(
                         sourceLabel = fileName,
                         pokemon = showdownMons,
-                        notes = "Imported ${showdownMons.size} Pokemon from Showdown text."
+                        notes = "Imported ${showdownMons.size} companions from Showdown text."
                     )
                 } else {
                     TransferPullResult(
@@ -70,20 +70,16 @@ class PkForgeInteropManager(private val context: Context) {
     fun exportPokemonToUri(uri: Uri, pokemon: WalkerPokemon): Result<String> = runCatching {
         val raw = PkFileParser.export(pokemon)
         context.contentResolver.openOutputStream(uri)?.use { out ->
-            if (raw != null) {
-                out.write(raw)
-            } else {
-                out.write(ShowdownCodec.formatSet(pokemon).encodeToByteArray())
-            }
+            out.write(raw)
         } ?: error("Could not write to destination file.")
-        if (raw != null) "Exported .pk* binary for ${pokemon.nickname}." else "Exported Showdown set for ${pokemon.nickname}."
+        "Exported .pk9 binary for ${pokemon.nickname}."
     }
 
     fun exportBankToUri(uri: Uri, pokemon: List<WalkerPokemon>): Result<String> = runCatching {
         val bank = PksmBankParser.createBank(pokemon, boxes = ((pokemon.size - 1) / 30 + 1).coerceAtLeast(1))
         context.contentResolver.openOutputStream(uri)?.use { it.write(bank) }
             ?: error("Could not write .bnk file.")
-        "Exported ${pokemon.size} Pokemon to PKSM .bnk."
+        "Exported ${pokemon.size} companions to PKSM .bnk."
     }
 
     /**

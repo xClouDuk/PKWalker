@@ -8,6 +8,8 @@ import androidx.wear.watchface.complications.data.PlainComplicationText
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
+import com.pkwalker.shared.model.StepTrackingSource
+import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.wear.data.WearSessionRepository
 import com.pkwalker.wear.sensors.WatchHardwareStepReader
 import com.pkwalker.wear.sync.WearDataLayerClient
@@ -18,21 +20,30 @@ class StepsComplicationService : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData {
         val repo = WearSessionRepository(applicationContext)
         val syncClient = WearDataLayerClient(applicationContext)
-        val stepRes = runCatching {
-            WatchHardwareStepReader.syncStepsNow(
-                context = applicationContext,
-                repository = repo,
-                syncClient = syncClient,
-                refreshComplications = false,
-                minReadIntervalMs = 60_000L
-            )
-        }.getOrNull()
+        val current = repo.currentSession()
+        val session = if (current.stepTrackingSource == StepTrackingSource.BUILT_IN_SENSOR) {
+            val cooldownMs = if (current.syncPerformanceMode == SyncPerformanceMode.BATTERY_SAVER) {
+                180_000L
+            } else {
+                5_000L
+            }
+            val stepRes = runCatching {
+                WatchHardwareStepReader.syncStepsNow(
+                    context = applicationContext,
+                    repository = repo,
+                    syncClient = syncClient,
+                    refreshComplications = false,
+                    minReadIntervalMs = cooldownMs
+                )
+            }.getOrNull()
 
-        if (stepRes?.wattsChanged == true) {
-            ComplicationRefreshHelper.requestWatts(applicationContext)
+            if (stepRes?.wattsChanged == true) {
+                ComplicationRefreshHelper.requestWatts(applicationContext)
+            }
+            stepRes?.session ?: repo.currentSession()
+        } else {
+            current
         }
-
-        val session = stepRes?.session ?: repo.currentSession()
         val count = if (session.showDailyStepsOnWatchFace) {
             session.totalStepsToday
         } else {

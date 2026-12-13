@@ -12,10 +12,12 @@ import com.pkwalker.shared.achievements.AchievementCatalog
 import com.pkwalker.shared.achievements.AchievementEngine
 import com.pkwalker.shared.achievements.AchievementMetrics
 import com.pkwalker.shared.achievements.AchievementProgressRecord
+import com.pkwalker.shared.catalog.BattleDataCatalog
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.engine.DowsingStartResult
 import com.pkwalker.shared.engine.DowsingState
+import com.pkwalker.shared.engine.HealthDailyStepCalculator
 import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
@@ -23,7 +25,9 @@ import com.pkwalker.shared.engine.RadarStartResult
 import com.pkwalker.shared.engine.StepCounterDeltaCalculator
 import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.shared.model.TemperatureFormatter
 import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerItem
@@ -36,6 +40,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.math.max
 
 private val Context.mobileDataStore: DataStore<Preferences> by preferencesDataStore(name = "pkwalker_mobile")
@@ -59,6 +65,11 @@ data class CompanionState(
     val unlockAllCourses: Boolean = false,
     val parkResidentIds: List<String> = emptyList(),
     val parkHabitatId: String = "sunlit_meadow",
+    val battleTeamIds: List<String> = emptyList(),
+    val trainerOtName: String = "",
+    val trainerTid: Int = 12345,
+    val trainerSid: Int = 54321,
+    val pendingRouteEncounter: WalkerPokemon? = null,
     val ftpProfile: ConsoleConnectionProfile = ConsoleConnectionProfile(),
     val importedSpriteCount: Int = 0,
     val spritePackVersion: Int = 0,
@@ -84,11 +95,12 @@ class CompanionRepository(private val context: Context) {
 
     val stateFlow: Flow<CompanionState> = context.mobileDataStore.data.map { prefs ->
         val raw = prefs[Keys.STATE_JSON]
-        if (raw != null) {
+        val decoded = if (raw != null) {
             runCatching { PkWalkerJson.decode<CompanionState>(raw) }.getOrElse { CompanionState() }
         } else {
             CompanionState()
         }
+        ensureHydratedState(decoded)
     }
 
     suspend fun current(): CompanionState = stateFlow.first()
@@ -98,10 +110,233 @@ class CompanionRepository(private val context: Context) {
             val current = prefs[Keys.STATE_JSON]?.let {
                 runCatching { PkWalkerJson.decode<CompanionState>(it) }.getOrNull()
             } ?: CompanionState()
-            val next = evaluateHubAchievements(transform(current))
+            val hydrated = ensureHydratedState(current)
+            val next = evaluateHubAchievements(ensureHydratedState(transform(hydrated)))
             prefs[Keys.STATE_JSON] = PkWalkerJson.encode(next)
         }
         PkWalkerWidgetProvider.requestUpdate(context)
+    }
+
+    suspend fun setInitialTrainerOt(rawName: String) {
+        val ot = rawName.trim().take(12).ifBlank { "Walker" }
+        val h = abs(ot.hashCode())
+        val tid = (h and 0xFFFF).coerceAtLeast(1)
+        val sid = ((h ushr 16) and 0xFFFF).coerceAtLeast(1)
+        update { state ->
+            val updatedBox = state.pcBox.map { mon ->
+                val hydrated = NationalDexCatalog.hydrateCompanion(mon, ot, tid, sid)
+                if (hydrated.otName.isBlank()) {
+                    hydrated.copy(otName = ot, otId = tid, otSecretId = sid)
+                } else {
+                    hydrated
+                }
+            }
+            val updatedActive = state.watchSession.activePokemon?.let { mon ->
+                val hydrated = NationalDexCatalog.hydrateCompanion(mon, ot, tid, sid)
+                if (hydrated.otName.isBlank()) {
+                    hydrated.copy(otName = ot, otId = tid, otSecretId = sid)
+                } else {
+                    hydrated
+                }
+            }
+            state.copy(
+                trainerOtName = ot,
+                trainerTid = tid,
+                trainerSid = sid,
+                pcBox = updatedBox,
+                watchSession = state.watchSession.copy(
+                    activePokemon = updatedActive,
+                    trainerOtName = ot,
+                    trainerTid = tid,
+                    trainerSid = sid
+                ),
+                lastStatusBanner = "Trainer OT set to $ot! Existing companions updated."
+            )
+        }
+    }
+
+    suspend fun updateTrainerOt(rawName: String): StrollSession {
+        val ot = rawName.trim().take(12).ifBlank { return current().watchSession }
+        val h = abs(ot.hashCode() * 31 + ot.length)
+        val tid = (h and 0xFFFF).coerceAtLeast(1)
+        val sid = ((h ushr 16) and 0xFFFF).coerceAtLeast(1)
+        update { state ->
+            state.copy(
+                trainerOtName = ot,
+                trainerTid = tid,
+                trainerSid = sid,
+                watchSession = state.watchSession.copy(
+                    trainerOtName = ot,
+                    trainerTid = tid,
+                    trainerSid = sid,
+                    updatedAtEpochMs = System.currentTimeMillis()
+                ),
+                lastStatusBanner = "Trainer OT updated to $ot (applies to newly caught companions)."
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun renameCompanion(pokemonId: String, newNickname: String) {
+        update { state ->
+            val boxMon = state.pcBox.firstOrNull { it.id == pokemonId } ?: state.watchSession.activePokemon?.takeIf { it.id == pokemonId }
+            val fallbackName = boxMon?.speciesName ?: "Partner"
+            val cleaned = newNickname.trim().take(12).ifBlank { fallbackName }
+            val nextBox = state.pcBox.map { mon ->
+                if (mon.id == pokemonId) mon.copy(nickname = cleaned) else mon
+            }
+            val nextActive = state.watchSession.activePokemon?.let { active ->
+                if (active.id == pokemonId) active.copy(nickname = cleaned) else active
+            }
+            state.copy(
+                pcBox = nextBox,
+                watchSession = state.watchSession.copy(activePokemon = nextActive),
+                lastStatusBanner = "Renamed companion to $cleaned."
+            )
+        }
+    }
+
+    suspend fun swapCompanionMove(pokemonId: String, slotIndex: Int, newMoveName: String) {
+        update { state ->
+            val target = state.pcBox.firstOrNull { it.id == pokemonId }
+                ?: state.watchSession.activePokemon?.takeIf { it.id == pokemonId }
+                ?: return@update state
+            val legalMoves = BattleDataCatalog.legalMovesFor(target.speciesId, target.level).map { it.moveName }
+            if (newMoveName !in legalMoves) return@update state
+            val currentMoves = target.moves.toMutableList()
+            val idx = slotIndex.coerceIn(0, 3)
+            while (currentMoves.size <= idx) {
+                currentMoves += newMoveName
+            }
+            val existingPos = currentMoves.indexOf(newMoveName)
+            if (existingPos >= 0 && existingPos != idx) {
+                val old = currentMoves[idx]
+                currentMoves[idx] = newMoveName
+                currentMoves[existingPos] = old
+            } else {
+                currentMoves[idx] = newMoveName
+            }
+            val updatedMoves = currentMoves.distinct().take(4)
+            fun applyMoves(mon: WalkerPokemon): WalkerPokemon =
+                if (mon.id == pokemonId) mon.copy(moves = updatedMoves, customMovesModified = true) else mon
+            state.copy(
+                pcBox = state.pcBox.map(::applyMoves),
+                watchSession = state.watchSession.copy(
+                    activePokemon = state.watchSession.activePokemon?.let(::applyMoves)
+                ),
+                lastStatusBanner = "${target.nickname} learned $newMoveName! Verify legality before exporting."
+            )
+        }
+    }
+
+    suspend fun toggleBattleTeamMember(pokemonId: String) {
+        update { state ->
+            val validIds = state.pcBox.map { it.id }.toSet()
+            val cleaned = state.battleTeamIds.filter { it in validIds }
+            val next = if (pokemonId in cleaned) {
+                cleaned.filterNot { it == pokemonId }
+            } else if (cleaned.size >= 3) {
+                cleaned.drop(1) + pokemonId
+            } else {
+                cleaned + pokemonId
+            }
+            val name = state.pcBox.firstOrNull { it.id == pokemonId }?.nickname ?: "Companion"
+            state.copy(
+                battleTeamIds = next,
+                lastStatusBanner = if (pokemonId in next) {
+                    "$name added to 3v3 Battle Team (${next.size}/3)."
+                } else {
+                    "$name removed from 3v3 Battle Team (${next.size}/3)."
+                }
+            )
+        }
+    }
+
+    suspend fun deductBattleWatts(amount: Int): Boolean {
+        if (amount <= 0) return true
+        var ok = false
+        update { state ->
+            if (state.watchSession.watts < amount) return@update state
+            ok = true
+            state.copy(
+                watchSession = state.watchSession.copy(
+                    watts = state.watchSession.watts - amount,
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+        return ok
+    }
+
+    suspend fun commitRouteBattleOutcome(
+        updatedTeam: List<WalkerPokemon>,
+        wattsReward: Int,
+        encounteredWild: WalkerPokemon?,
+        banner: String
+    ): StrollSession {
+        val byId = updatedTeam.associateBy { it.id }
+        val now = System.currentTimeMillis()
+        update { state ->
+            val nextBox = state.pcBox.map { mon -> byId[mon.id] ?: mon }
+            val nextActive = state.watchSession.activePokemon?.let { active -> byId[active.id] ?: active }
+            val newWatts = state.watchSession.watts + wattsReward.coerceAtLeast(0)
+            val newLifetimeWatts = state.watchSession.lifetimeWatts + wattsReward.coerceAtLeast(0)
+            state.copy(
+                pcBox = nextBox,
+                pendingRouteEncounter = encounteredWild ?: state.pendingRouteEncounter,
+                watchSession = state.watchSession.copy(
+                    activePokemon = nextActive,
+                    watts = newWatts,
+                    lifetimeWatts = newLifetimeWatts,
+                    lastEventText = banner,
+                    updatedAtEpochMs = now
+                ),
+                lastStatusBanner = banner
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun consumePendingRouteEncounter(): WalkerPokemon? {
+        var found: WalkerPokemon? = null
+        update { state ->
+            found = state.pendingRouteEncounter
+            if (found == null) state else state.copy(pendingRouteEncounter = null)
+        }
+        return found
+    }
+
+    private fun ensureHydratedState(state: CompanionState): CompanionState {
+        val ot = state.trainerOtName
+        val tid = state.trainerTid
+        val sid = state.trainerSid
+        val hydratedBox = state.pcBox.map {
+            NationalDexCatalog.hydrateCompanion(it, defaultOt = ot, defaultTid = tid, defaultSid = sid)
+        }
+        val hydratedActive = state.watchSession.activePokemon?.let {
+            NationalDexCatalog.hydrateCompanion(it, defaultOt = ot, defaultTid = tid, defaultSid = sid)
+        }
+        val validIds = hydratedBox.map { it.id }.toSet()
+        val hydratedTeam = state.battleTeamIds.filter { it in validIds }
+        val hydratedSession = state.watchSession.copy(
+            activePokemon = hydratedActive,
+            trainerOtName = state.watchSession.trainerOtName.ifBlank { ot },
+            trainerTid = if (state.watchSession.trainerOtName.isBlank()) tid else state.watchSession.trainerTid,
+            trainerSid = if (state.watchSession.trainerOtName.isBlank()) sid else state.watchSession.trainerSid
+        )
+        return if (
+            hydratedBox == state.pcBox &&
+            hydratedSession == state.watchSession &&
+            hydratedTeam == state.battleTeamIds
+        ) {
+            state
+        } else {
+            state.copy(
+                pcBox = hydratedBox,
+                battleTeamIds = hydratedTeam,
+                watchSession = hydratedSession
+            )
+        }
     }
 
     suspend fun addPokemonToBox(pokemon: List<WalkerPokemon>, banner: String) {
@@ -128,7 +363,8 @@ class CompanionRepository(private val context: Context) {
         update { state ->
             state.copy(
                 pcBox = state.pcBox.filterNot { it.id == pokemonId },
-                parkResidentIds = state.parkResidentIds.filterNot { it == pokemonId }
+                parkResidentIds = state.parkResidentIds.filterNot { it == pokemonId },
+                battleTeamIds = state.battleTeamIds.filterNot { it == pokemonId }
             )
         }
     }
@@ -191,6 +427,7 @@ class CompanionRepository(private val context: Context) {
         var wattsChanged = false
         update { state ->
             if (!state.phoneWalkerModeEnabled) return@update state
+            if (state.watchSession.stepTrackingSource == StepTrackingSource.HEALTH_APP) return@update state
             val now = System.currentTimeMillis()
             val outcome = StepCounterDeltaCalculator.computeDelta(
                 previousReading = state.lastPhoneStepCounterValue,
@@ -240,6 +477,9 @@ class CompanionRepository(private val context: Context) {
                 theme = state.theme,
                 weather = state.weather,
                 unlockAllCourses = state.unlockAllCourses,
+                trainerOtName = state.trainerOtName,
+                trainerTid = state.trainerTid,
+                trainerSid = state.trainerSid,
                 stepsThisStroll = 0,
                 xpEarnedThisStroll = 0L,
                 pendingLevelUps = 0,
@@ -327,19 +567,26 @@ class CompanionRepository(private val context: Context) {
         update { state ->
             val current = accumulateCompanionTime(state.watchSession, now)
             val next = if (battle.caught) {
-                val committed = PkWalkerEngine.commitCaughtVisitor(current, battle.wildPokemon)
-                val course = CourseCatalog.findById(current.courseId)
-                val encMinSteps = CourseCatalog.effectiveWildPool(course)
-                    .firstOrNull { it.speciesId == battle.wildPokemon.speciesId }?.minSteps ?: 0
-                val isRare = battle.wildPokemon.isShiny || encMinSteps >= 3000 || battle.wildPokemon.level >= 15
-                val isLegendary = battle.wildPokemon.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS
-                committed.copy(
-                    totalVisitorsCaught = current.totalVisitorsCaught + 1,
-                    rareVisitorsCaught = current.rareVisitorsCaught + if (isRare) 1 else 0,
-                    legendaryEncountered = current.legendaryEncountered + if (isLegendary) 1 else 0,
-                    shinyEncountered = current.shinyEncountered + if (battle.wildPokemon.isShiny) 1 else 0,
-                    updatedAtEpochMs = now
-                )
+                if (current.caughtVisitors.size >= PkWalkerEngine.MAX_CAUGHT_VISITORS) {
+                    current.copy(
+                        lastEventText = "Visitor bag full (3/3)! Return Stroll to Box first.",
+                        updatedAtEpochMs = now
+                    )
+                } else {
+                    val committed = PkWalkerEngine.commitCaughtVisitor(current, battle.wildPokemon)
+                    val course = CourseCatalog.findById(current.courseId)
+                    val encMinSteps = CourseCatalog.effectiveWildPool(course)
+                        .firstOrNull { it.speciesId == battle.wildPokemon.speciesId }?.minSteps ?: 0
+                    val isRare = battle.wildPokemon.isShiny || encMinSteps >= 3000 || battle.wildPokemon.level >= 15
+                    val isLegendary = battle.wildPokemon.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS
+                    committed.copy(
+                        totalVisitorsCaught = current.totalVisitorsCaught + 1,
+                        rareVisitorsCaught = current.rareVisitorsCaught + if (isRare) 1 else 0,
+                        legendaryEncountered = current.legendaryEncountered + if (isLegendary) 1 else 0,
+                        shinyEncountered = current.shinyEncountered + if (battle.wildPokemon.isShiny) 1 else 0,
+                        updatedAtEpochMs = now
+                    )
+                }
             } else {
                 current.copy(lastEventText = battle.message, updatedAtEpochMs = now)
             }
@@ -420,6 +667,104 @@ class CompanionRepository(private val context: Context) {
             )
         }
         return current().watchSession
+    }
+
+    suspend fun setSyncPerformanceMode(mode: SyncPerformanceMode): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val next = accumulateCompanionTime(state.watchSession, now).copy(
+                syncPerformanceMode = mode,
+                updatedAtEpochMs = now
+            )
+            state.copy(
+                watchSession = next,
+                lastStatusBanner = if (mode == SyncPerformanceMode.BATTERY_SAVER) {
+                    "Sync Mode -> Battery Saver (batched updates for longer battery life)."
+                } else {
+                    "Sync Mode -> Responsive Sync (fast watch-phone updates)."
+                }
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun setStepTrackingSource(source: StepTrackingSource): StrollSession {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val timed = accumulateCompanionTime(state.watchSession, now)
+            val next = if (source == StepTrackingSource.HEALTH_APP) {
+                timed.copy(
+                    stepTrackingSource = source,
+                    lastHealthDailySteps = -1,
+                    lastHealthEpochDay = 0L,
+                    updatedAtEpochMs = now
+                )
+            } else {
+                timed.copy(
+                    stepTrackingSource = source,
+                    updatedAtEpochMs = now
+                )
+            }
+            state.copy(
+                watchSession = next,
+                lastPhoneStepCounterValue = if (source == StepTrackingSource.BUILT_IN_SENSOR) -1L else state.lastPhoneStepCounterValue,
+                lastPhoneBootCount = if (source == StepTrackingSource.BUILT_IN_SENSOR) -1 else state.lastPhoneBootCount,
+                lastPhoneStepTimestampMs = if (source == StepTrackingSource.BUILT_IN_SENSOR) 0L else state.lastPhoneStepTimestampMs,
+                lastStatusBanner = if (source == StepTrackingSource.HEALTH_APP) {
+                    "Step Source -> Health App (Health Connect + Watch Health Services)."
+                } else {
+                    "Step Source -> Built-in Sensor (works standalone without Health Connect)."
+                }
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun applyHealthConnectTodaySteps(todayTotal: Long): Pair<StrollSession?, Boolean> {
+        var updatedToPush: StrollSession? = null
+        var wattsChanged = false
+        val today = LocalDate.now().toEpochDay()
+        val now = System.currentTimeMillis()
+        update { state ->
+            val currentSession = state.watchSession
+            if (currentSession.stepTrackingSource != StepTrackingSource.HEALTH_APP) {
+                return@update state
+            }
+            val outcome = HealthDailyStepCalculator.computeDelta(
+                previousHealthDailySteps = currentSession.lastHealthDailySteps,
+                previousHealthEpochDay = currentSession.lastHealthEpochDay,
+                reportedDailySteps = todayTotal.toInt(),
+                todayEpochDay = today
+            )
+            val hasUpdatedDayOrCount =
+                outcome.newHealthDailySteps != currentSession.lastHealthDailySteps ||
+                    outcome.newHealthEpochDay != currentSession.lastHealthEpochDay ||
+                    outcome.newTotalStepsToday > currentSession.totalStepsToday
+
+            if (outcome.deltaSteps == 0 && !hasUpdatedDayOrCount) {
+                return@update state
+            }
+
+            val baseWithHealth = currentSession.copy(
+                lastHealthDailySteps = outcome.newHealthDailySteps,
+                lastHealthEpochDay = outcome.newHealthEpochDay,
+                totalStepsToday = maxOf(currentSession.totalStepsToday, outcome.newTotalStepsToday)
+            )
+            val nextSession = if (outcome.deltaSteps > 0) {
+                val timed = accumulateCompanionTime(baseWithHealth, now)
+                PkWalkerEngine.applySteps(timed, outcome.deltaSteps, nowEpochMs = now).session
+                    .copy(
+                        totalStepsToday = maxOf(timed.totalStepsToday, outcome.newTotalStepsToday),
+                        updatedAtEpochMs = now
+                    )
+            } else {
+                baseWithHealth.copy(updatedAtEpochMs = now)
+            }
+            wattsChanged = nextSession.watts != currentSession.watts
+            updatedToPush = nextSession
+            state.copy(watchSession = nextSession)
+        }
+        return updatedToPush to wattsChanged
     }
 
     suspend fun setTemperatureUnit(unit: TemperatureUnit): StrollSession {

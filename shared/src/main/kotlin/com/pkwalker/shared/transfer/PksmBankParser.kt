@@ -66,17 +66,11 @@ object PksmBankParser {
 
         pokemon.take(totalSlots).forEachIndexed { idx, mon ->
             val slotOffset = DEFAULT_HEADER_SIZE + idx * DEFAULT_SLOT_SIZE
-            val payload = PkFileParser.export(mon)
+            val payload = PkFileParser.export(mon, forcePk7 = true)
             // 4-byte generation marker
             PkFileParser.writeUInt32LE(out, slotOffset, mon.generation.toLong())
-            if (payload != null) {
-                val copyLen = payload.size.coerceAtMost(DEFAULT_SLOT_SIZE - 4)
-                payload.copyInto(out, slotOffset + 4, 0, copyLen)
-            } else {
-                // Minimal valid species + exp header so round-tripping simulated mons works too.
-                PkFileParser.writeUInt16LE(out, slotOffset + 4 + 0x08, mon.speciesId)
-                PkFileParser.writeUInt32LE(out, slotOffset + 4 + 0x10, mon.experience)
-            }
+            val copyLen = payload.size.coerceAtMost(DEFAULT_SLOT_SIZE - 4)
+            payload.copyInto(out, slotOffset + 4, 0, copyLen)
         }
         return out
     }

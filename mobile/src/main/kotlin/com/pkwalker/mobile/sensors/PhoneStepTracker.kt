@@ -13,9 +13,14 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.pkwalker.mobile.data.CompanionRepository
 import com.pkwalker.mobile.sync.MobileWearSyncClient
+import com.pkwalker.shared.model.StepTrackingSource
+import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.SyncPerformanceMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,8 +28,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Tracks steps directly on the phone using Android's low-power hardware [Sensor.TYPE_STEP_COUNTER]
- * when standalone Phone Walker Mode is enabled, serializing FIFO wake bursts to prevent
- * out-of-order false reboot deltas and throttling watch Data Layer pushes.
+ * when standalone Phone Walker Mode and [StepTrackingSource.BUILT_IN_SENSOR] are active,
+ * honoring [SyncPerformanceMode] for watch Data Layer pushes.
  */
 class PhoneStepTracker(
     private val context: Context,
@@ -44,8 +49,17 @@ class PhoneStepTracker(
     @Volatile
     private var lastWatchSyncElapsedMs = 0L
 
+    @Volatile
+    private var pendingTrailingSyncJob: Job? = null
+
+    @Volatile
+    private var pendingTrailingSession: StrollSession? = null
+
     companion object {
-        private const val WATCH_SYNC_INTERVAL_MS = 10_000L
+        private const val RESPONSIVE_SYNC_INTERVAL_MS = 5_000L
+        private const val RESPONSIVE_TRAILING_DELAY_MS = 3_000L
+        private const val BATTERY_SAVER_SYNC_INTERVAL_MS = 60_000L
+        private const val BATTERY_SAVER_TRAILING_DELAY_MS = 15_000L
     }
 
     val hasHardwareStepCounter: Boolean
@@ -65,7 +79,19 @@ class PhoneStepTracker(
         registered = sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
     }
 
+    fun flushPendingSync() {
+        val toFlush = pendingTrailingSession ?: return
+        pendingTrailingSyncJob?.cancel()
+        pendingTrailingSession = null
+        scope.launch {
+            lastWatchSyncElapsedMs = SystemClock.elapsedRealtime()
+            val flushUrgent = toFlush.syncPerformanceMode != SyncPerformanceMode.BATTERY_SAVER
+            syncClient.pushPhoneSessionToWatch(toFlush, urgent = flushUrgent)
+        }
+    }
+
     fun stop() {
+        flushPendingSync()
         if (!registered) return
         sensorManager.unregisterListener(this)
         registered = false
@@ -77,7 +103,6 @@ class PhoneStepTracker(
         val totalSinceBoot = event.values.firstOrNull()?.toLong() ?: return
         if (totalSinceBoot < 0L) return
 
-        // Drop duplicate or out-of-order FIFO wake burst events synchronously before launching coroutines.
         while (true) {
             val prev = highestSeenReading.get()
             if (prev >= 0L && totalSinceBoot <= prev) return
@@ -92,10 +117,27 @@ class PhoneStepTracker(
                     bootCount = bootCount
                 )
                 if (updated != null) {
+                    val isBatterySaver = updated.syncPerformanceMode == SyncPerformanceMode.BATTERY_SAVER
+                    val syncInterval = if (isBatterySaver) BATTERY_SAVER_SYNC_INTERVAL_MS else RESPONSIVE_SYNC_INTERVAL_MS
+                    val trailingDelay = if (isBatterySaver) BATTERY_SAVER_TRAILING_DELAY_MS else RESPONSIVE_TRAILING_DELAY_MS
+                    val urgentSync = !isBatterySaver
                     val nowElapsed = SystemClock.elapsedRealtime()
-                    if (wattsChanged || nowElapsed - lastWatchSyncElapsedMs >= WATCH_SYNC_INTERVAL_MS) {
+                    if ((!isBatterySaver && wattsChanged) || nowElapsed - lastWatchSyncElapsedMs >= syncInterval) {
+                        pendingTrailingSyncJob?.cancel()
+                        pendingTrailingSession = null
                         lastWatchSyncElapsedMs = nowElapsed
-                        syncClient.pushPhoneSessionToWatch(updated)
+                        syncClient.pushPhoneSessionToWatch(updated, urgent = urgentSync)
+                    } else {
+                        pendingTrailingSession = updated
+                        pendingTrailingSyncJob?.cancel()
+                        pendingTrailingSyncJob = scope.launch {
+                            delay(trailingDelay)
+                            val toFlush = pendingTrailingSession ?: return@launch
+                            pendingTrailingSession = null
+                            lastWatchSyncElapsedMs = SystemClock.elapsedRealtime()
+                            val flushUrgent = toFlush.syncPerformanceMode != SyncPerformanceMode.BATTERY_SAVER
+                            syncClient.pushPhoneSessionToWatch(toFlush, urgent = flushUrgent)
+                        }
                     }
                 }
             }

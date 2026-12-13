@@ -85,7 +85,8 @@ fun PhoneWalkerScreen(
     onFinishDowsing: () -> Unit,
     onToggleUncappedXp: (Boolean) -> Unit,
     onReturnStroll: () -> Unit,
-    onGoToBox: () -> Unit
+    onGoToBox: () -> Unit,
+    onOpenPendingRouteEncounter: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val session = state.watchSession
@@ -169,6 +170,40 @@ fun PhoneWalkerScreen(
                         checked = state.phoneWalkerModeEnabled,
                         onCheckedChange = onTogglePhoneWalkerMode
                     )
+                }
+            }
+        }
+
+        if (state.pendingRouteEncounter != null && radarBattle == null) {
+            item {
+                val activeName = session.activePokemon?.nickname ?: "Your companion"
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Oh! $activeName has found someone?",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "A wild route visitor appeared near your Handheld Walker!",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Spacer(Modifier.size(8.dp))
+                        Button(onClick = onOpenPendingRouteEncounter) {
+                            Text("Meet Visitor!")
+                        }
+                    }
                 }
             }
         }
@@ -558,7 +593,7 @@ fun PhoneWalkerScreen(
                     ) {
                         Button(
                             onClick = onReturnStroll,
-                            enabled = session.activePokemon != null || session.caughtVisitors.isNotEmpty() || session.foundItems.isNotEmpty(),
+                            enabled = radarBattle == null && dowsingState == null && (session.activePokemon != null || session.caughtVisitors.isNotEmpty() || session.foundItems.isNotEmpty()),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Return Stroll to Box")

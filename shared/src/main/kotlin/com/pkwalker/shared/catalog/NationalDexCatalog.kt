@@ -1,12 +1,15 @@
 package com.pkwalker.shared.catalog
 
+import com.pkwalker.shared.model.CompanionGender
 import com.pkwalker.shared.model.GrowthRate
 import com.pkwalker.shared.model.PokemonFormat
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.SpeciesMetadata
+import com.pkwalker.shared.model.StatSpread
 import com.pkwalker.shared.model.WalkerPokemon
 import kotlinx.serialization.json.Json
 import java.util.UUID
+import kotlin.random.Random
 
 /**
  * National Dex catalog spanning Generations 1 through 9 (#1..#1025).
@@ -306,7 +309,7 @@ object NationalDexCatalog {
         val safeDex = dexNumber.coerceIn(MIN_DEX, MAX_DEX)
         return curatedEntries[safeDex] ?: SpeciesMetadata(
             dexNumber = safeDex,
-            name = "Pokemon #$safeDex",
+            name = "Companion #$safeDex",
             generation = generationForDex(safeDex),
             primaryType = fallbackTypeForDex(safeDex),
             secondaryType = null,
@@ -363,13 +366,41 @@ object NationalDexCatalog {
         isShiny: Boolean = false,
         format: PokemonFormat = PokemonFormat.SIMULATED,
         source: String = "PKWalker",
-        rawPayloadBase64: String? = null
+        rawPayloadBase64: String? = null,
+        otName: String = "",
+        otId: Int = 0,
+        otSecretId: Int = 0,
+        formId: Int? = null,
+        formName: String? = null,
+        gender: CompanionGender? = null,
+        rng: Random = Random.Default
     ): WalkerPokemon {
         val meta = lookup(dexNumber)
         val safeLevel = level.coerceIn(1, 100)
+        val pid = generatePid(isShiny = isShiny, tid = otId, sid = otSecretId, rng = rng)
+        val nature = BattleDataCatalog.natureById((pid % 25L).toInt()).name
+        val ability = BattleDataCatalog.abilityForSpecies(meta.dexNumber, meta.primaryType).name
+        val ivs = StatSpread(
+            hp = rng.nextInt(32),
+            atk = rng.nextInt(32),
+            def = rng.nextInt(32),
+            spAtk = rng.nextInt(32),
+            spDef = rng.nextInt(32),
+            speed = rng.nextInt(32)
+        )
+        val moves = BattleDataCatalog.defaultMovesFor(meta.dexNumber, safeLevel)
+        val resolvedGender = gender?.takeIf { it != CompanionGender.UNKNOWN }
+            ?: FormAndGenderCatalog.genderForSpecies(meta.dexNumber, rng)
+        val (resolvedFormId, catalogFormName) = if (formId != null) {
+            formId to (formName ?: FormAndGenderCatalog.formNameFor(meta.dexNumber, formId))
+        } else {
+            val (rolledId, rolledName) = FormAndGenderCatalog.randomFormFor(meta.dexNumber, rng)
+            rolledId to (formName ?: rolledName)
+        }
         return WalkerPokemon(
             id = UUID.randomUUID().toString(),
             speciesId = meta.dexNumber,
+            formId = resolvedFormId,
             nickname = nickname?.takeIf { it.isNotBlank() } ?: meta.name,
             speciesName = meta.name,
             level = safeLevel,
@@ -380,15 +411,94 @@ object NationalDexCatalog {
             generation = meta.generation,
             originFormat = format,
             originSource = source,
-            rawPayloadBase64 = rawPayloadBase64
+            rawPayloadBase64 = rawPayloadBase64,
+            otName = otName,
+            otId = otId,
+            otSecretId = otSecretId,
+            pid = pid,
+            nature = nature,
+            ability = ability,
+            ivs = ivs,
+            evs = StatSpread(),
+            moves = moves,
+            gender = resolvedGender,
+            formName = catalogFormName
         )
     }
 
+    /**
+     * Populates missing moves, ability, nature, PID, gender, form label, and OT on companions migrated
+     * from earlier PKWalker releases without overwriting existing customized values.
+     */
+    fun hydrateCompanion(
+        pokemon: WalkerPokemon,
+        defaultOt: String = "",
+        defaultTid: Int = 0,
+        defaultSid: Int = 0
+    ): WalkerPokemon {
+        val meta = lookup(pokemon.speciesId)
+        val seed = kotlin.math.abs(pokemon.id.hashCode()).toLong() + pokemon.speciesId.toLong()
+        val seededRng = Random(seed)
+        val pid = if (pokemon.pid != 0L) pokemon.pid else generatePid(
+            isShiny = pokemon.isShiny,
+            tid = defaultTid,
+            sid = defaultSid,
+            rng = seededRng
+        )
+        val nature = pokemon.nature.takeIf { it.isNotBlank() }
+            ?: BattleDataCatalog.natureById((pid % 25L).toInt()).name
+        val ability = pokemon.ability.takeIf { it.isNotBlank() }
+            ?: BattleDataCatalog.abilityForSpecies(meta.dexNumber, meta.primaryType).name
+        val moves = pokemon.moves.ifEmpty {
+            BattleDataCatalog.defaultMovesFor(meta.dexNumber, pokemon.level)
+        }
+        val ot = pokemon.otName.ifBlank { defaultOt }
+        val tid = if (pokemon.otName.isBlank() && defaultTid != 0) defaultTid else pokemon.otId
+        val sid = if (pokemon.otName.isBlank() && defaultSid != 0) defaultSid else pokemon.otSecretId
+        val resolvedGender = if (pokemon.gender != CompanionGender.UNKNOWN) {
+            pokemon.gender
+        } else {
+            FormAndGenderCatalog.genderForSpecies(meta.dexNumber, seededRng)
+        }
+        val resolvedFormName = pokemon.formName
+            ?: FormAndGenderCatalog.formNameFor(meta.dexNumber, pokemon.formId)
+        return pokemon.copy(
+            pid = pid,
+            nature = nature,
+            ability = ability,
+            moves = moves,
+            otName = ot,
+            otId = tid,
+            otSecretId = sid,
+            gender = resolvedGender,
+            formName = resolvedFormName
+        )
+    }
+
+    fun generatePid(
+        isShiny: Boolean,
+        tid: Int,
+        sid: Int,
+        rng: Random = Random.Default
+    ): Long {
+        val high = rng.nextInt(0x10000).toLong()
+        val low = if (isShiny) {
+            (tid.toLong() and 0xFFFFL) xor (sid.toLong() and 0xFFFFL) xor high
+        } else {
+            var candidate = rng.nextInt(0x10000).toLong()
+            if ((((high xor candidate) xor ((tid.toLong() and 0xFFFFL) xor (sid.toLong() and 0xFFFFL))) < 16L)) {
+                candidate = candidate xor 0x0020L
+            }
+            candidate
+        }
+        return ((high shl 16) or (low and 0xFFFFL)) and 0xFFFFFFFFL
+    }
+
     fun defaultStarterBox(): List<WalkerPokemon> = listOf(
-        createPokemon(dexNumber = 25, level = 10, nickname = "Sparky", source = "Starter Box"),
-        createPokemon(dexNumber = 155, level = 5, source = "Starter Box"),
-        createPokemon(dexNumber = 133, level = 8, source = "Starter Box"),
-        createPokemon(dexNumber = 906, level = 5, source = "Paldea Starter Box")
+        createPokemon(dexNumber = 25, level = 10, nickname = "Sparky", source = "Starter Box", rng = Random(25)),
+        createPokemon(dexNumber = 155, level = 5, source = "Starter Box", rng = Random(155)),
+        createPokemon(dexNumber = 133, level = 8, source = "Starter Box", rng = Random(133)),
+        createPokemon(dexNumber = 906, level = 5, source = "Starter Box", rng = Random(906))
     )
 
     private fun fallbackTypeForDex(dexNumber: Int): PokemonType {

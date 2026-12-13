@@ -66,7 +66,9 @@ import com.pkwalker.shared.engine.DowsingState
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.shared.model.TemperatureFormatter
 import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.wear.BuildConfig
@@ -173,7 +175,7 @@ fun StrollHomeScreen(
             val bottomSafe = diameter * 0.085f
             val sideSafe = diameter * 0.10f
             val lcdBoxWidth = (diameter * 0.72f).coerceIn(132.dp, 184.dp)
-            val spriteSize = (diameter * 0.25f).coerceIn(44.dp, 62.dp)
+            val spriteSize = (diameter * 0.21f).coerceIn(36.dp, 48.dp)
             val row1BtnWidth = (diameter * 0.34f).coerceIn(60.dp, 84.dp)
             val row2BtnWidth = (diameter * 0.29f).coerceIn(54.dp, 74.dp)
             val btnHeight = (diameter * 0.13f).coerceIn(24.dp, 29.dp)
@@ -728,6 +730,8 @@ fun WearSettingsScreen(
     onToggleUncappedXp: (Boolean) -> Unit,
     onToggleWatchFaceDailySteps: (Boolean) -> Unit,
     onToggleTemperatureUnit: (TemperatureUnit) -> Unit,
+    onToggleSyncPerformanceMode: (SyncPerformanceMode) -> Unit,
+    onToggleStepTrackingSource: (StepTrackingSource) -> Unit,
     onAddTestSteps: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -804,6 +808,52 @@ fun WearSettingsScreen(
                     )
                 },
                 toggleControl = { androidx.wear.compose.material.Switch(checked = isFahrenheit) },
+                colors = ToggleChipDefaults.toggleChipColors(
+                    checkedStartBackgroundColor = palette.surface,
+                    uncheckedStartBackgroundColor = palette.surface
+                )
+            )
+        }
+        item {
+            val isBatterySaver = session.syncPerformanceMode == SyncPerformanceMode.BATTERY_SAVER
+            ToggleChip(
+                checked = isBatterySaver,
+                onCheckedChange = { checked ->
+                    onToggleSyncPerformanceMode(
+                        if (checked) SyncPerformanceMode.BATTERY_SAVER else SyncPerformanceMode.BALANCED_RESPONSIVE
+                    )
+                },
+                label = { Text("Battery Saver Sync", fontSize = 11.sp) },
+                secondaryLabel = {
+                    Text(
+                        if (isBatterySaver) "Eco: batched sync, longer battery" else "Fast: responsive watch-phone sync",
+                        fontSize = 9.sp
+                    )
+                },
+                toggleControl = { androidx.wear.compose.material.Switch(checked = isBatterySaver) },
+                colors = ToggleChipDefaults.toggleChipColors(
+                    checkedStartBackgroundColor = palette.surface,
+                    uncheckedStartBackgroundColor = palette.surface
+                )
+            )
+        }
+        item {
+            val isHealthApp = session.stepTrackingSource == StepTrackingSource.HEALTH_APP
+            ToggleChip(
+                checked = isHealthApp,
+                onCheckedChange = { checked ->
+                    onToggleStepTrackingSource(
+                        if (checked) StepTrackingSource.HEALTH_APP else StepTrackingSource.BUILT_IN_SENSOR
+                    )
+                },
+                label = { Text("Health App Steps", fontSize = 11.sp) },
+                secondaryLabel = {
+                    Text(
+                        if (isHealthApp) "Health Services / Health Connect" else "Built-in step sensor",
+                        fontSize = 9.sp
+                    )
+                },
+                toggleControl = { androidx.wear.compose.material.Switch(checked = isHealthApp) },
                 colors = ToggleChipDefaults.toggleChipColors(
                     checkedStartBackgroundColor = palette.surface,
                     uncheckedStartBackgroundColor = palette.surface

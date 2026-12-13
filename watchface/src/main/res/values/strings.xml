@@ -2,7 +2,7 @@
 <resources>
     <string name="watch_face_name">PKWalker</string>
     <string name="config_theme_name">Display Style</string>
-    <string name="config_theme_color">Classic Capsule</string>
+    <string name="config_theme_color">Full-Color Edition</string>
     <string name="config_theme_lcd">4-Shade LCD</string>
     <string name="slot_pokemon_name">Partner Sprite</string>
     <string name="slot_steps_name">Steps Counter</string>

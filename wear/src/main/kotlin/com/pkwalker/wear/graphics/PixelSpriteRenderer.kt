@@ -60,18 +60,21 @@ object PixelSpriteRenderer {
             isAntiAlias = false
         }
 
-        val padding = (outputSizePx * 0.08f).toInt()
+        val padding = (outputSizePx * 0.10f).toInt()
+        val avail = (outputSizePx - padding * 2).coerceAtLeast(1).toFloat()
+        val srcW = baseSprite.width.coerceAtLeast(1).toFloat()
+        val srcH = baseSprite.height.coerceAtLeast(1).toFloat()
+        val scale = minOf(avail / srcW, avail / srcH)
+        val drawW = (srcW * scale).toInt().coerceAtLeast(1)
+        val drawH = (srcH * scale).toInt().coerceAtLeast(1)
         val hopOffsetY = if (!ambientMode && customFile != null && (animationFrame % 2 == 1)) {
-            -(outputSizePx * 0.05f).toInt()
+            -(outputSizePx * 0.04f).toInt()
         } else {
             0
         }
-        val destRect = Rect(
-            padding,
-            padding + hopOffsetY,
-            outputSizePx - padding,
-            outputSizePx - padding + hopOffsetY
-        )
+        val left = (outputSizePx - drawW) / 2
+        val top = ((outputSizePx - drawH) / 2 + hopOffsetY).coerceIn(0, (outputSizePx - drawH).coerceAtLeast(0))
+        val destRect = Rect(left, top, left + drawW, top + drawH)
         canvas.drawBitmap(baseSprite, null, destRect, paint)
 
         if (pokemon != null && showMoodBadge) {
@@ -148,8 +151,9 @@ object PixelSpriteRenderer {
         theme: DisplayTheme,
         ambientMode: Boolean
     ): Bitmap {
-        val decoded = BitmapFactory.decodeFile(file.absolutePath)
+        val raw = BitmapFactory.decodeFile(file.absolutePath)
             ?: return generateProceduralSprite(null, theme, ambientMode, 0)
+        val decoded = trimTransparentBounds(raw)
         if (theme == DisplayTheme.FULL_COLOR && !ambientMode) return decoded
 
         val w = decoded.width
@@ -184,6 +188,39 @@ object PixelSpriteRenderer {
         return converted
     }
 
+    private fun trimTransparentBounds(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        if (w <= 2 || h <= 2) return source
+        val pixels = IntArray(w * h)
+        source.getPixels(pixels, 0, w, 0, 0, w, h)
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until h) {
+            val rowOffset = y * w
+            for (x in 0 until w) {
+                if (Color.alpha(pixels[rowOffset + x]) >= 24) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) return source
+        val cropW = maxX - minX + 1
+        val cropH = maxY - minY + 1
+        if (cropW == w && cropH == h) return source
+        val pad = maxOf(cropW, cropH) / 14
+        val left = (minX - pad).coerceAtLeast(0)
+        val top = (minY - pad).coerceAtLeast(0)
+        val right = (maxX + pad).coerceAtMost(w - 1)
+        val bottom = (maxY + pad).coerceAtMost(h - 1)
+        return Bitmap.createBitmap(source, left, top, right - left + 1, bottom - top + 1)
+    }
+
     private fun generateProceduralSprite(
         pokemon: WalkerPokemon?,
         theme: DisplayTheme,
@@ -191,7 +228,7 @@ object PixelSpriteRenderer {
         frame: Int
     ): Bitmap {
         val grid = when (pokemon?.speciesId) {
-            null -> CAPSULE_GRID
+            null -> EMPTY_EMBLEM_GRID
             25, 172 -> if (frame == 0) PIKACHU_FRAME0 else PIKACHU_FRAME1
             155 -> if (frame == 0) CYNDAQUIL_FRAME0 else CYNDAQUIL_FRAME1
             133, 196, 197, 700 -> if (frame == 0) EEVEE_FRAME0 else EEVEE_FRAME1
@@ -351,23 +388,23 @@ object PixelSpriteRenderer {
         )
     }
 
-    private val CAPSULE_GRID = arrayOf(
+    private val EMPTY_EMBLEM_GRID = arrayOf(
         "................",
-        ".....######.....",
-        "...##EEEEEE##...",
-        "..#EEEEEEEEEE#..",
-        ".#EEEEEEEEEEEE#.",
-        ".#EEEEEEEEEEEE#.",
-        "#EEEEEEEEEEEEEE#",
-        "#EEEEE####EEEEE#",
-        "######3333#####.",
-        "#33333####33333#",
-        "#33333333333333#",
+        "..############..",
         ".#333333333333#.",
-        ".#333333333333#.",
-        "..#3333333333#..",
-        "...##333333##...",
-        ".....######....."
+        ".#3##########3#.",
+        ".#3#22222222#3#.",
+        ".#3#222##222#3#.",
+        ".#3#22#EE#22#3#.",
+        ".#3#2#EEEE#2#3#.",
+        ".#3#22#EE#22#3#.",
+        ".#3#222##222#3#.",
+        ".#3#22222222#3#.",
+        ".#3##########3#.",
+        ".#33333#1#3333#.",
+        ".#33333###3333#.",
+        "..############..",
+        "................"
     )
 
     private val PIKACHU_FRAME0 = arrayOf(

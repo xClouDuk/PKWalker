@@ -17,6 +17,7 @@ import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.engine.DowsingStartResult
 import com.pkwalker.shared.engine.DowsingState
+import com.pkwalker.shared.engine.HealthDailyStepCalculator
 import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
@@ -24,7 +25,9 @@ import com.pkwalker.shared.engine.RadarStartResult
 import com.pkwalker.shared.engine.StepCounterDeltaCalculator
 import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.StrollSession
+import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.shared.model.TemperatureFormatter
 import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
@@ -46,7 +49,8 @@ data class StepApplyResult(
     val session: StrollSession,
     val deltaSteps: Int,
     val wattsChanged: Boolean,
-    val newlyUnlockedAchievement: Boolean
+    val newlyUnlockedAchievement: Boolean,
+    val sensorReadSucceeded: Boolean = true
 )
 
 class WearSessionRepository(private val context: Context) {
@@ -247,7 +251,8 @@ class WearSessionRepository(private val context: Context) {
             session = resultingSession ?: currentSession(),
             deltaSteps = deltaApplied,
             wattsChanged = wattsChanged,
-            newlyUnlockedAchievement = newlyUnlockedAchievement
+            newlyUnlockedAchievement = newlyUnlockedAchievement,
+            sensorReadSucceeded = true
         )
     }
 
@@ -281,6 +286,109 @@ class WearSessionRepository(private val context: Context) {
     suspend fun setShowDailyStepsOnWatchFace(showDaily: Boolean) {
         val current = currentSession()
         saveSession(current.copy(showDailyStepsOnWatchFace = showDaily), refreshComplications = true)
+    }
+
+    suspend fun setSyncPerformanceMode(mode: SyncPerformanceMode): StrollSession {
+        val current = currentSession()
+        saveSession(
+            current.copy(
+                syncPerformanceMode = mode,
+                lastEventText = "Sync -> ${mode.shortLabel}"
+            ),
+            refreshComplications = false
+        )
+        return currentSession()
+    }
+
+    suspend fun setStepTrackingSource(source: StepTrackingSource): StrollSession {
+        val current = currentSession()
+        val updated = if (source == StepTrackingSource.HEALTH_APP) {
+            current.copy(
+                stepTrackingSource = source,
+                lastHealthDailySteps = -1,
+                lastHealthEpochDay = 0L,
+                lastEventText = "Steps -> Health App"
+            )
+        } else {
+            current.copy(
+                stepTrackingSource = source,
+                lastEventText = "Steps -> Built-in Sensor"
+            )
+        }
+        saveSession(updated, refreshComplications = false)
+        return currentSession()
+    }
+
+    suspend fun applyHealthDailySteps(dailyTotal: Long): StepApplyResult {
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now().toEpochDay()
+        var deltaApplied = 0
+        var wattsChanged = false
+        var newlyUnlockedAchievement = false
+        var previousSession: StrollSession? = null
+        var resultingSession: StrollSession? = null
+
+        context.wearDataStore.edit { prefs ->
+            prefs[Keys.LAST_DAILY_STEPS] = dailyTotal
+            prefs[Keys.LAST_STEP_EPOCH_DAY] = today
+
+            val current = prefs[Keys.SESSION_JSON]?.let {
+                runCatching { PkWalkerJson.decodeSession(it) }.getOrNull()
+            } ?: defaultInitialSession()
+            previousSession = current
+
+            val outcome = HealthDailyStepCalculator.computeDelta(
+                previousHealthDailySteps = current.lastHealthDailySteps,
+                previousHealthEpochDay = current.lastHealthEpochDay,
+                reportedDailySteps = dailyTotal.toInt(),
+                todayEpochDay = today
+            )
+
+            val baseWithHealth = current.copy(
+                lastHealthDailySteps = outcome.newHealthDailySteps,
+                lastHealthEpochDay = outcome.newHealthEpochDay,
+                totalStepsToday = maxOf(current.totalStepsToday, outcome.newTotalStepsToday)
+            )
+
+            val timed = if (outcome.deltaSteps > 0) {
+                deltaApplied = outcome.deltaSteps
+                val stepped = PkWalkerEngine.applySteps(baseWithHealth, outcome.deltaSteps, nowEpochMs = now).session
+                    .copy(totalStepsToday = maxOf(baseWithHealth.totalStepsToday, outcome.newTotalStepsToday))
+                accumulateCompanionTime(stepped, now)
+            } else {
+                accumulateCompanionTime(baseWithHealth, now)
+            }
+
+            val existingRecords = prefs[Keys.ACHIEVEMENTS_JSON]?.let {
+                runCatching { PkWalkerJson.decode<Map<String, AchievementProgressRecord>>(it) }.getOrNull()
+            } ?: emptyMap()
+            val eval = AchievementEngine.evaluate(existingRecords, buildMetrics(timed), now)
+            newlyUnlockedAchievement = eval.newlyUnlocked.isNotEmpty()
+            val finalSession = if (newlyUnlockedAchievement) {
+                timed.copy(
+                    lastEventText = "Award: ${eval.newlyUnlocked.first().title}!",
+                    updatedAtEpochMs = now
+                )
+            } else {
+                timed.copy(updatedAtEpochMs = maxOf(timed.updatedAtEpochMs, now))
+            }
+            wattsChanged = finalSession.watts != current.watts
+
+            prefs[Keys.SESSION_JSON] = PkWalkerJson.encodeSession(finalSession)
+            prefs[Keys.ACHIEVEMENTS_JSON] = PkWalkerJson.encode(eval.records)
+            resultingSession = finalSession
+        }
+
+        if (resultingSession != null) {
+            ComplicationRefreshHelper.requestDynamicForDiff(context, previousSession, resultingSession!!)
+        }
+        return StepApplyResult(
+            session = resultingSession ?: currentSession(),
+            deltaSteps = deltaApplied,
+            wattsChanged = wattsChanged,
+            newlyUnlockedAchievement = newlyUnlockedAchievement,
+            sensorReadSucceeded = true
+        )
     }
 
     suspend fun setTemperatureUnit(unit: TemperatureUnit): StrollSession {
@@ -367,6 +475,9 @@ class WearSessionRepository(private val context: Context) {
             theme = command.theme,
             weather = command.weather,
             unlockAllCourses = command.unlockAllCourses,
+            trainerOtName = command.pokemon.otName.ifBlank { current.trainerOtName },
+            trainerTid = if (command.pokemon.otName.isNotBlank()) command.pokemon.otId else current.trainerTid,
+            trainerSid = if (command.pokemon.otName.isNotBlank()) command.pokemon.otSecretId else current.trainerSid,
             stepsThisStroll = 0,
             xpEarnedThisStroll = 0L,
             pendingLevelUps = 0,

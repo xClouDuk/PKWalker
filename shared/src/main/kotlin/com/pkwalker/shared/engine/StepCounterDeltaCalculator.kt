@@ -35,8 +35,10 @@ object StepCounterDeltaCalculator {
             return StepDeltaOutcome(0, previousReading, previousBootCount, previousTimestampMs)
         }
 
-        // First baseline OR upgrade from an earlier build that did not persist BOOT_COUNT yet.
-        if (previousReading < 0L || (previousBootCount < 0 && currentBootCount >= 0)) {
+        // First baseline OR upgrade from an earlier build where the reading dropped/reset before BOOT_COUNT existed.
+        if (previousReading < 0L ||
+            (previousBootCount < 0 && currentBootCount >= 0 && currentReading < previousReading)
+        ) {
             return StepDeltaOutcome(
                 deltaSteps = 0,
                 newBaselineReading = currentReading,

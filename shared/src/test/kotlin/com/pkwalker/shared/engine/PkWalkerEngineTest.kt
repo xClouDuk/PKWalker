@@ -335,4 +335,46 @@ class PkWalkerEngineTest {
         }.toSet()
         assertTrue("Expected varied zero-step radar encounters, got $distinctZeroStep", distinctZeroStep.size >= 6)
     }
+
+    @Test
+    fun `radar uses exact Pokewalker HP catch chances and Hit-Evade-Flee combat matrix`() {
+        assertEquals(0.1756, PkWalkerEngine.catchChanceForHp(4), 0.0001)
+        assertEquals(0.2875, PkWalkerEngine.catchChanceForHp(3), 0.0001)
+        assertEquals(0.4930, PkWalkerEngine.catchChanceForHp(2), 0.0001)
+        assertEquals(0.9127, PkWalkerEngine.catchChanceForHp(1), 0.0001)
+
+        val wild = NationalDexCatalog.createPokemon(dexNumber = 150, level = 20)
+        val start = PokeRadarBattleState(wildPokemon = wild, wildHp = 4, partnerHp = 4)
+
+        // Both Attack -> mutual 1 HP (your companion hits first)
+        val bothAtk = PkWalkerEngine.stepRadarBattle(start, RadarBattleAction.ATTACK, forcedWildMove = WildRadarMove.ATTACK)
+        assertEquals(3, bothAtk.wildHp)
+        assertEquals(3, bothAtk.partnerHp)
+
+        // Partner hits first at 1 HP wild -> KO before wild can hit back
+        val koFirst = PkWalkerEngine.stepRadarBattle(start.copy(wildHp = 1, partnerHp = 1), RadarBattleAction.ATTACK, forcedWildMove = WildRadarMove.ATTACK)
+        assertTrue(koFirst.finished)
+        assertEquals(0, koFirst.wildHp)
+        assertEquals(1, koFirst.partnerHp)
+
+        // You Attack, Wild Evades -> miss + 1 HP counterattack
+        val atkVsEvade = PkWalkerEngine.stepRadarBattle(start, RadarBattleAction.ATTACK, forcedWildMove = WildRadarMove.EVADE)
+        assertEquals(4, atkVsEvade.wildHp)
+        assertEquals(3, atkVsEvade.partnerHp)
+
+        // You Evade, Wild Attacks -> dodge + 1 HP counterattack without taking damage
+        val evadeVsAtk = PkWalkerEngine.stepRadarBattle(start, RadarBattleAction.EVADE, forcedWildMove = WildRadarMove.ATTACK)
+        assertEquals(3, evadeVsAtk.wildHp)
+        assertEquals(4, evadeVsAtk.partnerHp)
+
+        // You Attack, Wild Flees -> 2 HP critical chase + 1 HP wild hit
+        val atkVsFlee = PkWalkerEngine.stepRadarBattle(start, RadarBattleAction.ATTACK, forcedWildMove = WildRadarMove.FLEE)
+        assertEquals(2, atkVsFlee.wildHp)
+        assertEquals(3, atkVsFlee.partnerHp)
+
+        // Both Evade -> staredown, 0 damage
+        val bothEvade = PkWalkerEngine.stepRadarBattle(start, RadarBattleAction.EVADE, forcedWildMove = WildRadarMove.EVADE)
+        assertEquals(4, bothEvade.wildHp)
+        assertEquals(4, bothEvade.partnerHp)
+    }
 }

@@ -10,7 +10,7 @@ enum class SaveKind(val label: String) {
     GEN6_7_3DS("Nintendo 3DS Save (main)"),
     SWITCH_MAIN("Nintendo Switch Save (main)"),
     PKSM_BANK("PKSM Bank (.bnk)"),
-    SINGLE_PK("Single Pokemon (.pk4-.pk9)"),
+    SINGLE_PK("Single Companion (.pk4-.pk9)"),
     UNKNOWN("Unknown Save Format")
 }
 

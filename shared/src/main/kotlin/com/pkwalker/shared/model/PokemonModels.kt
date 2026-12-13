@@ -21,9 +21,29 @@ enum class GrowthRate {
 }
 
 @Serializable
+enum class CompanionGender(val symbol: String, val label: String) {
+    MALE("\u2642", "Male"),
+    FEMALE("\u2640", "Female"),
+    GENDERLESS("\u2014", "Genderless"),
+    UNKNOWN("", "Unknown")
+}
+
+@Serializable
 enum class TemperatureUnit(val symbol: String, val label: String) {
     CELSIUS("\u00B0C", "Celsius (\u00B0C)"),
     FAHRENHEIT("\u00B0F", "Fahrenheit (\u00B0F)")
+}
+
+@Serializable
+enum class SyncPerformanceMode(val label: String, val shortLabel: String) {
+    BALANCED_RESPONSIVE("Responsive Sync", "Responsive"),
+    BATTERY_SAVER("Battery Saver", "Battery Saver")
+}
+
+@Serializable
+enum class StepTrackingSource(val label: String, val shortLabel: String) {
+    BUILT_IN_SENSOR("Built-in Sensor", "Sensor"),
+    HEALTH_APP("Health App", "Health App")
 }
 
 @Serializable
@@ -77,6 +97,16 @@ data class SpeciesMetadata(
 }
 
 @Serializable
+data class StatSpread(
+    val hp: Int = 0,
+    val atk: Int = 0,
+    val def: Int = 0,
+    val spAtk: Int = 0,
+    val spDef: Int = 0,
+    val speed: Int = 0
+)
+
+@Serializable
 data class WalkerPokemon(
     val id: String,
     val speciesId: Int,
@@ -92,7 +122,20 @@ data class WalkerPokemon(
     val originFormat: PokemonFormat = PokemonFormat.SIMULATED,
     val originSource: String = "PKWalker",
     val heldItemName: String? = null,
-    val rawPayloadBase64: String? = null
+    val rawPayloadBase64: String? = null,
+    val otName: String = "",
+    val otId: Int = 0,
+    val otSecretId: Int = 0,
+    val pid: Long = 0L,
+    val nature: String = "Hardy",
+    val ability: String = "Keen Eye",
+    val ivs: StatSpread = StatSpread(15, 15, 15, 15, 15, 15),
+    val evs: StatSpread = StatSpread(0, 0, 0, 0, 0, 0),
+    val moves: List<String> = emptyList(),
+    val stepsWalkedWith: Long = 0L,
+    val customMovesModified: Boolean = false,
+    val gender: CompanionGender = CompanionGender.UNKNOWN,
+    val formName: String? = null
 )
 
 @Serializable
@@ -176,5 +219,12 @@ data class StrollSession(
     val showDailyStepsOnWatchFace: Boolean = false,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val temperatureUnitManuallySet: Boolean = false,
+    val syncPerformanceMode: SyncPerformanceMode = SyncPerformanceMode.BALANCED_RESPONSIVE,
+    val stepTrackingSource: StepTrackingSource = StepTrackingSource.BUILT_IN_SENSOR,
+    val lastHealthDailySteps: Int = -1,
+    val lastHealthEpochDay: Long = 0L,
+    val trainerOtName: String = "",
+    val trainerTid: Int = 0,
+    val trainerSid: Int = 0,
     val updatedAtEpochMs: Long = 0L
 )

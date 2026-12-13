@@ -51,7 +51,7 @@ object ParkSpriteRenderer {
         lcdMonochrome: Boolean = false
     ): Bitmap {
         val custom = findCustomSprite(context, pokemon.speciesId, pokemon.isShiny)
-        val baseRaw = custom?.let { BitmapFactory.decodeFile(it.absolutePath) }
+        val baseRaw = custom?.let { BitmapFactory.decodeFile(it.absolutePath) }?.let(::trimTransparentBounds)
             ?: generateProceduralSprite(pokemon, animationFrame % 2)
         val base = if (lcdMonochrome) toLcdMonochrome(baseRaw) else baseRaw
 
@@ -61,8 +61,17 @@ object ParkSpriteRenderer {
             isFilterBitmap = false
             isAntiAlias = false
         }
-        val hop = if (custom != null && (animationFrame % 2 == 1)) -(outputSizePx * 0.06f).toInt() else 0
-        canvas.drawBitmap(base, null, Rect(0, hop, outputSizePx, outputSizePx + hop), paint)
+        val pad = (outputSizePx * 0.05f).toInt()
+        val avail = (outputSizePx - pad * 2).coerceAtLeast(1).toFloat()
+        val srcW = base.width.coerceAtLeast(1).toFloat()
+        val srcH = base.height.coerceAtLeast(1).toFloat()
+        val scale = minOf(avail / srcW, avail / srcH)
+        val drawW = (srcW * scale).toInt().coerceAtLeast(1)
+        val drawH = (srcH * scale).toInt().coerceAtLeast(1)
+        val hop = if (custom != null && (animationFrame % 2 == 1)) -(outputSizePx * 0.05f).toInt() else 0
+        val left = (outputSizePx - drawW) / 2
+        val top = ((outputSizePx - drawH) / 2 + hop).coerceIn(0, (outputSizePx - drawH).coerceAtLeast(0))
+        canvas.drawBitmap(base, null, Rect(left, top, left + drawW, top + drawH), paint)
         return out
     }
 
@@ -88,6 +97,39 @@ object ParkSpriteRenderer {
         }
         out.setPixels(pixels, 0, w, 0, 0, w, h)
         return out
+    }
+
+    private fun trimTransparentBounds(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        if (w <= 2 || h <= 2) return source
+        val pixels = IntArray(w * h)
+        source.getPixels(pixels, 0, w, 0, 0, w, h)
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                if (Color.alpha(pixels[row + x]) >= 24) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX < minX || maxY < minY) return source
+        val cropW = maxX - minX + 1
+        val cropH = maxY - minY + 1
+        if (cropW == w && cropH == h) return source
+        val pad = maxOf(cropW, cropH) / 14
+        val left = (minX - pad).coerceAtLeast(0)
+        val top = (minY - pad).coerceAtLeast(0)
+        val right = (maxX + pad).coerceAtMost(w - 1)
+        val bottom = (maxY + pad).coerceAtMost(h - 1)
+        return Bitmap.createBitmap(source, left, top, right - left + 1, bottom - top + 1)
     }
 
     private fun findCustomSprite(context: Context, dexId: Int, isShiny: Boolean): File? {

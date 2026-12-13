@@ -133,7 +133,7 @@ class ConsoleFtpTransferBackend(
                 success = true,
                 destinationLabel = "${profile.host}:${profile.port}/$fileName",
                 backupLocation = backupFile.absolutePath,
-                message = "Uploaded ${pokemon.size} Pokemon to $fileName (local backup saved)."
+                message = "Uploaded ${pokemon.size} companions to $fileName (local backup saved)."
             )
         }.getOrElse { err ->
             TransferPushResult(
@@ -168,7 +168,7 @@ class ConsoleFtpTransferBackend(
                 TransferPullResult(
                     sourceLabel = fileName,
                     pokemon = parsed.pokemon,
-                    notes = "Loaded ${parsed.pokemon.size} Pokemon from PKSM bank (${parsed.boxes} boxes)."
+                    notes = "Loaded ${parsed.pokemon.size} companions from PKSM bank (${parsed.boxes} boxes)."
                 )
             }
             fileName.matches(Regex(".*\\.p[kba][4-9]$", RegexOption.IGNORE_CASE)) -> {

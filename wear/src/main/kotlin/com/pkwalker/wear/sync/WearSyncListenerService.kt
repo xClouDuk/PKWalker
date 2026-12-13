@@ -14,6 +14,7 @@ import com.pkwalker.shared.sync.WearSyncContract
 import com.pkwalker.wear.complication.ComplicationRefreshHelper
 import com.pkwalker.wear.data.WearSessionRepository
 import com.pkwalker.wear.graphics.PixelSpriteRenderer
+import com.pkwalker.wear.sensors.WatchHardwareStepReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +55,17 @@ class WearSyncListenerService : WearableListenerService() {
                 WearSyncContract.PATH_SPRITE_CLEAR -> {
                     PixelSpriteRenderer.clearAllCustomSprites(applicationContext)
                     ComplicationRefreshHelper.requestSprite(applicationContext)
+                }
+                WearSyncContract.PATH_REQUEST_SYNC -> {
+                    val syncClient = WearDataLayerClient(applicationContext)
+                    val res = WatchHardwareStepReader.syncStepsNow(
+                        context = applicationContext,
+                        repository = repo,
+                        syncClient = syncClient,
+                        refreshComplications = true,
+                        minReadIntervalMs = 0L
+                    )
+                    syncClient.pushSessionToPhone(res.session, urgent = true)
                 }
             }
         }

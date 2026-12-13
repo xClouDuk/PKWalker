@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Circular PKWalker Pedometer Ring strictly inside Android's 66dp adaptive safe zone -->
+    <path
+        android:fillColor="#FF1F3844"
+        android:strokeColor="#FF2DD4BF"
+        android:strokeWidth="2.8"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z" />
+    <!-- Retro Mint LCD Display -->
+    <path
+        android:fillColor="#FFA3C938"
+        android:strokeColor="#FF0D2618"
+        android:strokeWidth="1.9"
+        android:pathData="M39,37 H69 A3,3 0 0,1 72,40 V57 A3,3 0 0,1 69,60 H39 A3,3 0 0,1 36,57 V40 A3,3 0 0,1 39,37 Z" />
+    <!-- Faceted Compass Diamond inside LCD -->
+    <path
+        android:fillColor="#FF0F380F"
+        android:pathData="M54,41 L61.5,48.5 L54,56 L46.5,48.5 Z" />
+    <path
+        android:fillColor="#FFD9F99D"
+        android:pathData="M54,45 L57.5,48.5 L54,52 L50.5,48.5 Z" />
+    <!-- 3 Tactile Handheld Hardware Buttons -->
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M43.5,67.5 A2.8,2.8 0 1,1 43.49,67.5 Z" />
+    <path
+        android:fillColor="#FFF59E0B"
+        android:pathData="M54,67.0 A3.5,3.5 0 1,1 53.99,67.0 Z" />
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M64.5,67.5 A2.8,2.8 0 1,1 64.49,67.5 Z" />
+</vector>

@@ -22,6 +22,7 @@ import com.pkwalker.shared.engine.DowsingState
 import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarStartResult
+import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.StrollSession
 import com.pkwalker.wear.BuildConfig
 import com.pkwalker.wear.data.WearSessionRepository
@@ -66,6 +67,12 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         if (granted) {
             stepTracker.register()
+            lifecycleScope.launch {
+                val current = repository.currentSession()
+                if (current.stepTrackingSource == StepTrackingSource.BUILT_IN_SENSOR) {
+                    stepTracker.startForegroundLiveTracking()
+                }
+            }
         }
     }
 
@@ -91,6 +98,14 @@ class MainActivity : ComponentActivity() {
             var radarError by remember { mutableStateOf<String?>(null) }
             var dowsingState by remember { mutableStateOf<DowsingState?>(null) }
             var dowsingError by remember { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(session.stepTrackingSource) {
+                if (session.stepTrackingSource == StepTrackingSource.HEALTH_APP) {
+                    stepTracker.stopForegroundLiveTracking()
+                } else if (WatchHardwareStepReader.hasActivityPermission(this@MainActivity)) {
+                    stepTracker.startForegroundLiveTracking()
+                }
+            }
 
             suspend fun launchRadar() {
                 route = WearRoute.RADAR
@@ -233,6 +248,18 @@ class MainActivity : ComponentActivity() {
                                 syncClient.pushSessionToPhone(updated)
                             }
                         },
+                        onToggleSyncPerformanceMode = { mode ->
+                            scope.launch {
+                                val updated = repository.setSyncPerformanceMode(mode)
+                                syncClient.pushSessionToPhone(updated, urgent = true)
+                            }
+                        },
+                        onToggleStepTrackingSource = { source ->
+                            scope.launch {
+                                val updated = repository.setStepTrackingSource(source)
+                                syncClient.pushSessionToPhone(updated, urgent = true)
+                            }
+                        },
                         onAddTestSteps = {
                             if (BuildConfig.DEBUG) {
                                 scope.launch {
@@ -253,11 +280,16 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (WatchHardwareStepReader.hasActivityPermission(this)) {
             stepTracker.register()
-            stepTracker.startForegroundLiveTracking()
         }
         lifecycleScope.launch {
             runCatching {
-                WatchHardwareStepReader.syncStepsNow(applicationContext, repository, syncClient)
+                val current = repository.currentSession()
+                if (current.stepTrackingSource == StepTrackingSource.BUILT_IN_SENSOR &&
+                    WatchHardwareStepReader.hasActivityPermission(this@MainActivity)
+                ) {
+                    stepTracker.startForegroundLiveTracking()
+                    WatchHardwareStepReader.syncStepsNow(applicationContext, repository, syncClient)
+                }
                 val gift = repository.checkWakeGift()
                 syncClient.pushSessionToPhone(gift.session)
                 syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
@@ -267,6 +299,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        stepTracker.flushPendingSync()
         stepTracker.stopForegroundLiveTracking()
     }
 
@@ -296,7 +329,6 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
         if (granted) {
             stepTracker.register()
-            stepTracker.startForegroundLiveTracking()
         } else {
             permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         }

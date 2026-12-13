@@ -24,6 +24,7 @@ object WearSyncContract {
     const val PATH_SPRITE_ASSET = "/pkwalker/sprite_asset"
     const val PATH_SPRITE_PACK_PREFIX = "/pkwalker/sprite_pack/"
     const val PATH_SPRITE_CLEAR = "/pkwalker/sprite_clear"
+    const val PATH_REQUEST_SYNC = "/pkwalker/request_sync"
 
     const val KEY_PAYLOAD_JSON = "payload_json"
     const val KEY_THEME_NAME = "theme_name"

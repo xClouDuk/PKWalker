@@ -3,28 +3,38 @@
     android:height="450dp"
     android:viewportWidth="450"
     android:viewportHeight="450">
-    <!-- Outer Capsule bezel -->
+    <!-- Outer Emerald-Slate Pedometer Bezel -->
     <path
-        android:fillColor="#FFD32F2F"
-        android:pathData="M225,5 A220,220 0 0,1 445,225 L5,225 A220,220 0 0,1 225,5 Z" />
+        android:fillColor="#FF1B2B34"
+        android:pathData="M225,5 A220,220 0 0,1 445,225 A220,220 0 0,1 225,445 A220,220 0 0,1 5,225 A220,220 0 0,1 225,5 Z" />
     <path
-        android:fillColor="#FFF5F5F5"
-        android:pathData="M5,225 L445,225 A220,220 0 0,1 5,225 Z" />
-    <path
-        android:fillColor="#FF1A1A1A"
-        android:pathData="M5,214 L445,214 L445,236 L5,236 Z" />
+        android:fillColor="#FF000000"
+        android:fillAlpha="0"
+        android:strokeColor="#FF2DD4BF"
+        android:strokeWidth="6"
+        android:pathData="M225,18 A207,207 0 0,1 432,225 A207,207 0 0,1 225,432 A207,207 0 0,1 18,225 A207,207 0 0,1 225,18 Z" />
     <!-- Inner LCD frame -->
     <path
-        android:fillColor="#FF1E272E"
-        android:pathData="M62,62 H388 A24,24 0 0,1 412,86 V364 A24,24 0 0,1 388,388 H62 A24,24 0 0,1 38,364 V86 A24,24 0 0,1 62,62 Z" />
+        android:fillColor="#FF11191E"
+        android:pathData="M62,76 H388 A24,24 0 0,1 412,100 V300 A24,24 0 0,1 388,324 H62 A24,24 0 0,1 38,300 V100 A24,24 0 0,1 62,76 Z" />
     <path
         android:fillColor="#FF9BBC0F"
-        android:pathData="M78,78 H372 A14,14 0 0,1 386,92 V358 A14,14 0 0,1 372,372 H78 A14,14 0 0,1 64,358 V92 A14,14 0 0,1 78,78 Z" />
-    <!-- Minimal Capsule silhouette center -->
+        android:pathData="M78,90 H372 A14,14 0 0,1 386,104 V288 A14,14 0 0,1 372,302 H78 A14,14 0 0,1 64,288 V104 A14,14 0 0,1 78,90 Z" />
+    <!-- PKWalker Diamond Emblem -->
     <path
         android:fillColor="#FF0F380F"
-        android:pathData="M225,180 A45,45 0 1,1 224.9,180 Z M188,221 H262 V229 H188 Z" />
+        android:pathData="M225,146 L275,196 L225,246 L175,196 Z" />
     <path
         android:fillColor="#FF9BBC0F"
-        android:pathData="M225,211 A14,14 0 1,1 224.9,211 Z" />
+        android:pathData="M225,172 L249,196 L225,220 L201,196 Z" />
+    <!-- 3 Hardware Buttons -->
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M128,358 A24,24 0 1,1 127.9,358 Z" />
+    <path
+        android:fillColor="#FFF59E0B"
+        android:pathData="M225,352 A30,30 0 1,1 224.9,352 Z" />
+    <path
+        android:fillColor="#FF2DD4BF"
+        android:pathData="M322,358 A24,24 0 1,1 321.9,358 Z" />
 </vector>

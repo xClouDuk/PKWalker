@@ -41,11 +41,14 @@ import androidx.compose.ui.unit.dp
 import com.pkwalker.mobile.BuildConfig
 import com.pkwalker.mobile.data.AppColorSchemeMode
 import com.pkwalker.mobile.data.CompanionState
+import com.pkwalker.mobile.health.HealthConnectAvailability
 import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
 import com.pkwalker.mobile.transfer.ConsolePreset
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.model.DisplayTheme
+import com.pkwalker.shared.model.StepTrackingSource
+import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.shared.model.TemperatureFormatter
 import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
@@ -54,10 +57,16 @@ import com.pkwalker.shared.model.WalkerPokemon
 fun WalkerDashboardScreen(
     state: CompanionState,
     connectedWatches: List<String>,
+    healthConnectAvailability: HealthConnectAvailability,
+    hasHealthConnectPermission: Boolean,
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
     onToggleTheme: (DisplayTheme) -> Unit,
     onTogglePhoneWalkerMode: (Boolean) -> Unit,
     onToggleWatchFaceDailySteps: (Boolean) -> Unit,
+    onSelectSyncPerformanceMode: (SyncPerformanceMode) -> Unit,
+    onSelectStepTrackingSource: (StepTrackingSource) -> Unit,
+    onRequestHealthConnectPermission: () -> Unit,
+    onSyncHealthConnectNow: () -> Unit,
     onOpenHandheldWalker: () -> Unit,
     onOpenCourseDrawer: () -> Unit,
     onToggleWeather: (Boolean) -> Unit,
@@ -112,7 +121,7 @@ fun WalkerDashboardScreen(
                         text = partner?.let {
                             val shiny = if (it.isShiny) " ★" else ""
                             "${it.nickname}$shiny (Lv.${it.level} • #${it.speciesId})"
-                        } ?: "No active Pokemon on watch",
+                        } ?: "No active companion strolling",
                         color = fg,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
@@ -283,6 +292,24 @@ fun WalkerDashboardScreen(
 
                     HorizontalDivider()
 
+                    SyncModeRow(
+                        current = state.watchSession.syncPerformanceMode,
+                        onSelect = onSelectSyncPerformanceMode
+                    )
+
+                    HorizontalDivider()
+
+                    StepSourceRow(
+                        current = state.watchSession.stepTrackingSource,
+                        availability = healthConnectAvailability,
+                        hasPermission = hasHealthConnectPermission,
+                        onSelect = onSelectStepTrackingSource,
+                        onRequestPermission = onRequestHealthConnectPermission,
+                        onSyncNow = onSyncHealthConnectNow
+                    )
+
+                    HorizontalDivider()
+
                     TemperatureUnitRow(
                         current = state.watchSession.temperatureUnit,
                         manuallySet = state.watchSession.temperatureUnitManuallySet,
@@ -333,7 +360,7 @@ fun PokemonBoxScreen(
     ) {
         item {
             Text(
-                text = "PKWalker Box (${state.pcBox.size} Pokemon • Gen 1–9)",
+                text = "PKWalker Box (${state.pcBox.size} Companions • Gen 1–9)",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -452,6 +479,12 @@ fun TransfersScreen(
                         text = "Works with official PKForge (github.com/sofianeelhor/PKForge). Import .pk4–.pk9, PKSM .bnk banks, or Showdown pastes.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    Text(
+                        text = "Legality Reminder: If you swapped a companion's moves in PKWalker, verify its moveset is legal for the target game before transferring back.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.Medium
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = onImportLocalFile) { Text("Import .pk* / .bnk / .sav") }
                         FilledTonalButton(onClick = onExportBoxAsBank) { Text("Export Box (.bnk)") }
@@ -480,6 +513,12 @@ fun TransfersScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Console Wi-Fi Bridge (3DS / DSi / Switch)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Before pushing back to 3DS, DSi, or Switch saves, double-check any moves modified in PKWalker for game legality.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.Medium
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ConsolePreset.entries.forEach { preset ->
                             val selected = profile.preset == preset
@@ -594,8 +633,15 @@ fun SpritesAndSettingsScreen(
     spriteBusy: Boolean,
     updateBusy: Boolean,
     updateStatusText: String?,
+    healthConnectAvailability: HealthConnectAvailability,
+    hasHealthConnectPermission: Boolean,
+    onUpdateTrainerOt: (String) -> Unit,
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
     onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
+    onSelectSyncPerformanceMode: (SyncPerformanceMode) -> Unit,
+    onSelectStepTrackingSource: (StepTrackingSource) -> Unit,
+    onRequestHealthConnectPermission: () -> Unit,
+    onSyncHealthConnectNow: () -> Unit,
     onToggleUnlockAllCourses: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -610,6 +656,37 @@ fun SpritesAndSettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            var otDraft by remember(state.trainerOtName) { mutableStateOf(state.trainerOtName) }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Original Trainer (OT)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Current OT: ${state.trainerOtName.ifBlank { "Unset" }} (ID #${state.trainerTid.toString().padStart(5, '0')}). Changing your OT name applies only to newly caught companions.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = otDraft,
+                            onValueChange = { if (it.length <= 12) otDraft = it },
+                            label = { Text("Trainer OT (max 12 chars)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            enabled = otDraft.trim().isNotEmpty() && otDraft.trim() != state.trainerOtName,
+                            onClick = { onUpdateTrainerOt(otDraft) }
+                        ) {
+                            Text("Save OT")
+                        }
+                    }
+                }
+            }
+        }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -627,6 +704,20 @@ fun SpritesAndSettingsScreen(
                         current = state.watchSession.temperatureUnit,
                         manuallySet = state.watchSession.temperatureUnitManuallySet,
                         onSelect = onSelectTemperatureUnit
+                    )
+                    HorizontalDivider()
+                    SyncModeRow(
+                        current = state.watchSession.syncPerformanceMode,
+                        onSelect = onSelectSyncPerformanceMode
+                    )
+                    HorizontalDivider()
+                    StepSourceRow(
+                        current = state.watchSession.stepTrackingSource,
+                        availability = healthConnectAvailability,
+                        hasPermission = hasHealthConnectPermission,
+                        onSelect = onSelectStepTrackingSource,
+                        onRequestPermission = onRequestHealthConnectPermission,
+                        onSyncNow = onSyncHealthConnectNow
                     )
                     HorizontalDivider()
                     Row(
@@ -691,9 +782,9 @@ fun SpritesAndSettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Watch Face & Always-On Display Guide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "1. Long-press your Pixel Watch 3 watch face -> Add -> select PKWalker Walker.\n" +
-                            "2. Tap Customize on the watch face to switch between Authentic 4-Shade LCD and Full-Color Capsule.\n" +
-                            "3. Always-On Display automatically switches the bezel to pure AMOLED black outline while keeping Time, Steps, Battery %, Watts, Weather, and your Partner Pokemon crisp.",
+                        text = "1. Long-press your Pixel Watch 3 watch face -> Add -> select PKWalker.\n" +
+                            "2. Tap Customize on the watch face to switch between Authentic 4-Shade LCD and Full-Color Edition.\n" +
+                            "3. Always-On Display automatically shifts elements slightly each minute for burn-in protection while keeping Time, Steps, Battery %, Watts, Weather, and your Partner Companion crisp.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -753,6 +844,104 @@ fun SpritesAndSettingsScreen(
                     OutlinedButton(onClick = onOpenSupportUrl) {
                         Text("Support on Ko-fi (Optional)")
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncModeRow(
+    current: SyncPerformanceMode,
+    onSelect: (SyncPerformanceMode) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Sync Mode (Performance vs Battery)", fontWeight = FontWeight.SemiBold)
+        Text(
+            text = if (current == SyncPerformanceMode.BATTERY_SAVER) {
+                "Battery Saver: 60s batch interval, non-urgent background sync, longer battery life."
+            } else {
+                "Responsive Sync: 5s sync + 3s trailing flush + urgent watch-phone step updates."
+            },
+            style = MaterialTheme.typography.bodySmall
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SyncPerformanceMode.entries.forEach { mode ->
+                val selected = current == mode
+                if (selected) {
+                    Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                        Text(mode.label, maxLines = 1)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onSelect(mode) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(mode.label, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepSourceRow(
+    current: StepTrackingSource,
+    availability: HealthConnectAvailability,
+    hasPermission: Boolean,
+    onSelect: (StepTrackingSource) -> Unit,
+    onRequestPermission: () -> Unit,
+    onSyncNow: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Step Tracking Source", fontWeight = FontWeight.SemiBold)
+        val subtitle = when (current) {
+            StepTrackingSource.BUILT_IN_SENSOR ->
+                "Built-in Sensor: counts raw device hardware steps (works offline on every phone/watch)."
+            StepTrackingSource.HEALTH_APP -> when {
+                availability == HealthConnectAvailability.UNAVAILABLE ->
+                    "Health App: Watch uses Health Services; Health Connect is unavailable on this phone."
+                availability == HealthConnectAvailability.UPDATE_REQUIRED ->
+                    "Health App: Health Connect update required on phone to sync filtered Health steps."
+                !hasPermission ->
+                    "Health App: grant Health Connect steps permission to pull Fitbit / Samsung / Google Fit steps."
+                else ->
+                    "Health App: synced with Health Connect & Watch Health Services (filters arm shakes & prevents double-counting)."
+            }
+        }
+        Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StepTrackingSource.entries.forEach { source ->
+                val selected = current == source
+                if (selected) {
+                    Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                        Text(source.label, maxLines = 1)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { onSelect(source) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(source.label, maxLines = 1)
+                    }
+                }
+            }
+        }
+        if (current == StepTrackingSource.HEALTH_APP && availability == HealthConnectAvailability.AVAILABLE) {
+            if (!hasPermission) {
+                Button(onClick = onRequestPermission) {
+                    Text("Grant Health Connect Steps Access")
+                }
+            } else {
+                OutlinedButton(onClick = onSyncNow) {
+                    Text("Sync Health Steps Now")
                 }
             }
         }

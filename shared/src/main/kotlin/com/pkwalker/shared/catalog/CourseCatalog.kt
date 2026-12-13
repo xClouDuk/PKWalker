@@ -51,8 +51,8 @@ object CourseCatalog {
         // =====================================================================
         Course(
             id = "refreshing_field",
-            name = "Refreshing Field",
-            regionTag = "Johto",
+            name = "Breezy Meadow",
+            regionTag = "Region I–II",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 0,
             weatherBonusType = PokemonType.GRASS,
@@ -79,8 +79,8 @@ object CourseCatalog {
         ),
         Course(
             id = "noisy_forest",
-            name = "Noisy Forest",
-            regionTag = "Johto",
+            name = "Rustling Woods",
+            regionTag = "Region I–II",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 0,
             weatherBonusType = PokemonType.BUG,
@@ -107,8 +107,8 @@ object CourseCatalog {
         ),
         Course(
             id = "rugged_road",
-            name = "Rugged Road",
-            regionTag = "Johto",
+            name = "Craggy Trail",
+            regionTag = "Region I–II",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 50,
             weatherBonusType = PokemonType.ROCK,
@@ -135,8 +135,8 @@ object CourseCatalog {
         ),
         Course(
             id = "beautiful_beach",
-            name = "Beautiful Beach",
-            regionTag = "Johto",
+            name = "Sunlit Cove",
+            regionTag = "Region I–II",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 100,
             weatherBonusType = PokemonType.WATER,
@@ -163,8 +163,8 @@ object CourseCatalog {
         ),
         Course(
             id = "suburban_area",
-            name = "Suburban Area",
-            regionTag = "Kanto",
+            name = "Quiet Suburbs",
+            regionTag = "Region I",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 200,
             weatherBonusType = PokemonType.ELECTRIC,
@@ -191,8 +191,8 @@ object CourseCatalog {
         ),
         Course(
             id = "dim_cave",
-            name = "Dim Cave",
-            regionTag = "Johto",
+            name = "Shadow Cavern",
+            regionTag = "Region I–II",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 350,
             weatherBonusType = PokemonType.GHOST,
@@ -219,8 +219,8 @@ object CourseCatalog {
         ),
         Course(
             id = "blue_lake",
-            name = "Blue Lake",
-            regionTag = "Johto",
+            name = "Azure Basin",
+            regionTag = "Region I–II",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 500,
             weatherBonusType = PokemonType.WATER,
@@ -247,8 +247,8 @@ object CourseCatalog {
         ),
         Course(
             id = "town_outskirts",
-            name = "Town Outskirts",
-            regionTag = "Kanto",
+            name = "Village Edge",
+            regionTag = "Region I",
             category = CourseCategory.PRE_NATIONAL,
             minWattsToUnlock = 750,
             weatherBonusType = PokemonType.PSYCHIC,
@@ -279,8 +279,8 @@ object CourseCatalog {
         // =====================================================================
         Course(
             id = "hoenn_field",
-            name = "Hoenn Field",
-            regionTag = "Hoenn",
+            name = "Emerald Plains",
+            regionTag = "Gen 3",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 1000,
             weatherBonusType = PokemonType.NORMAL,
@@ -307,8 +307,8 @@ object CourseCatalog {
         ),
         Course(
             id = "warm_beach",
-            name = "Warm Beach",
-            regionTag = "Hoenn",
+            name = "Tropic Sands",
+            regionTag = "Gen 3",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 1500,
             weatherBonusType = PokemonType.WATER,
@@ -335,8 +335,8 @@ object CourseCatalog {
         ),
         Course(
             id = "volcano_path",
-            name = "Volcano Path",
-            regionTag = "Hoenn",
+            name = "Ember Ridge",
+            regionTag = "Gen 3",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 2000,
             weatherBonusType = PokemonType.FIRE,
@@ -363,8 +363,8 @@ object CourseCatalog {
         ),
         Course(
             id = "treehouse",
-            name = "Treehouse",
-            regionTag = "Hoenn",
+            name = "Canopy Walk",
+            regionTag = "Gen 3",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 2500,
             weatherBonusType = PokemonType.GRASS,
@@ -391,8 +391,8 @@ object CourseCatalog {
         ),
         Course(
             id = "scary_cave",
-            name = "Scary Cave",
-            regionTag = "Hoenn",
+            name = "Echo Hollow",
+            regionTag = "Gen 3",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 3000,
             weatherBonusType = PokemonType.GHOST,
@@ -419,8 +419,8 @@ object CourseCatalog {
         ),
         Course(
             id = "sinnoh_field",
-            name = "Sinnoh Field",
-            regionTag = "Sinnoh",
+            name = "Northern Steppe",
+            regionTag = "Gen 4",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 3500,
             weatherBonusType = PokemonType.ELECTRIC,
@@ -447,8 +447,8 @@ object CourseCatalog {
         ),
         Course(
             id = "icy_mountain_rd",
-            name = "Icy Mountain Rd.",
-            regionTag = "Sinnoh",
+            name = "Frostpeak Pass",
+            regionTag = "Gen 4",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 4000,
             weatherBonusType = PokemonType.ICE,
@@ -475,8 +475,8 @@ object CourseCatalog {
         ),
         Course(
             id = "big_forest",
-            name = "Big Forest",
-            regionTag = "Sinnoh",
+            name = "Timberland Wilds",
+            regionTag = "Gen 4",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 4500,
             weatherBonusType = PokemonType.BUG,
@@ -503,8 +503,8 @@ object CourseCatalog {
         ),
         Course(
             id = "white_lake",
-            name = "White Lake",
-            regionTag = "Sinnoh",
+            name = "Mistveil Lake",
+            regionTag = "Gen 4",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 5000,
             weatherBonusType = PokemonType.WATER,
@@ -531,8 +531,8 @@ object CourseCatalog {
         ),
         Course(
             id = "stormy_beach",
-            name = "Stormy Beach",
-            regionTag = "Sinnoh",
+            name = "Tempest Shore",
+            regionTag = "Gen 4",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 6000,
             weatherBonusType = PokemonType.ELECTRIC,
@@ -559,8 +559,8 @@ object CourseCatalog {
         ),
         Course(
             id = "resort",
-            name = "Resort",
-            regionTag = "Sinnoh",
+            name = "Lakeside Retreat",
+            regionTag = "Gen 4",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 7500,
             weatherBonusType = PokemonType.FAIRY,
@@ -587,8 +587,8 @@ object CourseCatalog {
         ),
         Course(
             id = "quiet_cave",
-            name = "Quiet Cave",
-            regionTag = "Sinnoh",
+            name = "Stillstone Grotto",
+            regionTag = "Gen 4",
             category = CourseCategory.POST_NATIONAL,
             minWattsToUnlock = 10000,
             weatherBonusType = PokemonType.STEEL,
@@ -620,7 +620,7 @@ object CourseCatalog {
         // =====================================================================
         Course(
             id = "beyond_the_sea",
-            name = "Beyond the Sea",
+            name = "Horizon Crossing",
             regionTag = "Special",
             category = CourseCategory.SPECIAL,
             minWattsToUnlock = 0,
@@ -649,7 +649,7 @@ object CourseCatalog {
         ),
         Course(
             id = "nights_skys_edge",
-            name = "Night Sky's Edge",
+            name = "Starfall Rim",
             regionTag = "Special",
             category = CourseCategory.SPECIAL,
             minWattsToUnlock = 0,
@@ -678,7 +678,7 @@ object CourseCatalog {
         ),
         Course(
             id = "yellow_forest",
-            name = "Yellow Forest",
+            name = "Sparkleaf Grove",
             regionTag = "Special",
             category = CourseCategory.SPECIAL,
             minWattsToUnlock = 0,
@@ -705,7 +705,7 @@ object CourseCatalog {
         ),
         Course(
             id = "rally",
-            name = "Rally",
+            name = "Sprint Circuit",
             regionTag = "Special",
             category = CourseCategory.SPECIAL,
             minWattsToUnlock = 0,
@@ -733,7 +733,7 @@ object CourseCatalog {
         ),
         Course(
             id = "sightseeing",
-            name = "Sightseeing",
+            name = "Vista Promenade",
             regionTag = "Special",
             category = CourseCategory.SPECIAL,
             minWattsToUnlock = 0,
@@ -761,7 +761,7 @@ object CourseCatalog {
         ),
         Course(
             id = "winners_path",
-            name = "Winner's Path",
+            name = "Champion's Ascent",
             regionTag = "Special",
             category = CourseCategory.SPECIAL,
             minWattsToUnlock = 0,
@@ -791,7 +791,7 @@ object CourseCatalog {
         ),
         Course(
             id = "amity_meadow",
-            name = "Amity Meadow",
+            name = "Harmony Glade",
             regionTag = "Special",
             category = CourseCategory.SPECIAL,
             minWattsToUnlock = 0,
@@ -823,8 +823,8 @@ object CourseCatalog {
         // =====================================================================
         Course(
             id = "unova_meadow",
-            name = "Unova Meadow",
-            regionTag = "Unova • Gen 5",
+            name = "Skyline Prairie",
+            regionTag = "Prairie • Gen 5",
             category = CourseCategory.BONUS_GEN5_9,
             minWattsToUnlock = 150,
             weatherBonusType = PokemonType.GRASS,
@@ -851,8 +851,8 @@ object CourseCatalog {
         ),
         Course(
             id = "kalos_promenade",
-            name = "Kalos Promenade",
-            regionTag = "Kalos • Gen 6",
+            name = "Lumiere Avenue",
+            regionTag = "Promenade • Gen 6",
             category = CourseCategory.BONUS_GEN5_9,
             minWattsToUnlock = 250,
             weatherBonusType = PokemonType.FAIRY,
@@ -879,8 +879,8 @@ object CourseCatalog {
         ),
         Course(
             id = "alola_coral_shore",
-            name = "Alola Coral Shore",
-            regionTag = "Alola • Gen 7",
+            name = "Coral Reef Bay",
+            regionTag = "Islands • Gen 7",
             category = CourseCategory.BONUS_GEN5_9,
             minWattsToUnlock = 350,
             weatherBonusType = PokemonType.WATER,
@@ -907,8 +907,8 @@ object CourseCatalog {
         ),
         Course(
             id = "galar_wild_area",
-            name = "Galar Wild Area",
-            regionTag = "Galar • Gen 8",
+            name = "Highland Expanse",
+            regionTag = "Highlands • Gen 8",
             category = CourseCategory.BONUS_GEN5_9,
             minWattsToUnlock = 450,
             weatherBonusType = PokemonType.ELECTRIC,
@@ -935,8 +935,8 @@ object CourseCatalog {
         ),
         Course(
             id = "paldea_crater",
-            name = "Paldea Crater",
-            regionTag = "Paldea • Gen 9",
+            name = "Crystalline Basin",
+            regionTag = "Crater • Gen 9",
             category = CourseCategory.BONUS_GEN5_9,
             minWattsToUnlock = 600,
             weatherBonusType = PokemonType.DRAGON,

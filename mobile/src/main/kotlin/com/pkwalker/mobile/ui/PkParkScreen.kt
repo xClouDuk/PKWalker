@@ -319,7 +319,7 @@ fun PkParkScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Open your Box tab and tap \"Send to PKPark\" on up to 30 Pokemon to let them roam the meadow without moving them out of storage.",
+                        text = "Open your Box tab and tap \"PKPark\" on up to 30 companions to let them roam the meadow without moving them out of storage.",
                         color = Color(0xFFB8C7F0),
                         style = MaterialTheme.typography.bodyMedium
                     )

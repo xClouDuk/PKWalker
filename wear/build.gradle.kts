@@ -17,8 +17,8 @@ android {
         applicationId = "com.pkwalker.app"
         minSdk = 34
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.2.4"
+        versionCode = 10
+        versionName = "1.3.0"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
