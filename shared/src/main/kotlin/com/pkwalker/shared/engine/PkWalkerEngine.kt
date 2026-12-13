@@ -1,6 +1,7 @@
 package com.pkwalker.shared.engine
 
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.model.Course
 import com.pkwalker.shared.model.PokemonType
@@ -568,7 +569,13 @@ object PkWalkerEngine {
         }
 
         val course = CourseCatalog.findById(session.courseId)
-        val drop = pickWeightedItem(course, session.stepsThisStroll, rng)
+        val useHeldPool = rng.nextInt(100) < 45
+        val drop = if (useHeldPool) {
+            val heldPool = ItemCatalog.dowsingBonusDrops(course, session.stepsThisStroll)
+            pickWeightedFromList(heldPool, rng)
+        } else {
+            pickWeightedItem(course, session.stepsThisStroll, rng)
+        }
         val item = WalkerItem(drop.itemId, drop.name, drop.category, 1)
         val updated = session.copy(
             watts = session.watts - DOWSING_COST_WATTS,
@@ -647,7 +654,7 @@ object PkWalkerEngine {
             }
             levelsApplied = (computedLevel - partner.level).coerceAtLeast(0)
             // Friendship increases only when returning from a stroll.
-            val friendshipGain = (session.stepsThisStroll / 500).coerceIn(0, 40)
+            val friendshipGain = (session.stepsThisStroll / 200).coerceIn(0, 60)
             updatedPartner = partner.copy(
                 level = computedLevel,
                 experience = cappedExp,
@@ -766,12 +773,19 @@ object PkWalkerEngine {
     ) = run {
         val eligible = course.itemPool.filter { steps >= it.minSteps }
             .ifEmpty { course.itemPool }
+        pickWeightedFromList(eligible, rng)
+    }
+
+    private fun pickWeightedFromList(
+        eligible: List<com.pkwalker.shared.model.CourseItemDrop>,
+        rng: Random
+    ): com.pkwalker.shared.model.CourseItemDrop {
         val total = eligible.sumOf { it.weight }.coerceAtLeast(1)
         var roll = rng.nextInt(total)
         for (drop in eligible) {
             roll -= drop.weight
-            if (roll < 0) return@run drop
+            if (roll < 0) return drop
         }
-        eligible.first()
+        return eligible.first()
     }
 }

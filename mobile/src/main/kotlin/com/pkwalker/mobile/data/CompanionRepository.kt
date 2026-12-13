@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.pkwalker.mobile.health.HealthConnectStepClient
 import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
 import com.pkwalker.mobile.widget.PkWalkerWidgetProvider
 import com.pkwalker.shared.achievements.AchievementCatalog
@@ -14,6 +15,8 @@ import com.pkwalker.shared.achievements.AchievementMetrics
 import com.pkwalker.shared.achievements.AchievementProgressRecord
 import com.pkwalker.shared.catalog.BattleDataCatalog
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.catalog.EvolutionCatalog
+import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.engine.DowsingStartResult
 import com.pkwalker.shared.engine.DowsingState
@@ -70,6 +73,11 @@ data class CompanionState(
     val trainerTid: Int = 12345,
     val trainerSid: Int = 54321,
     val pendingRouteEncounter: WalkerPokemon? = null,
+    val healthConnectOriginFilter: String? = null,
+    val detectedHealthConnectSources: Map<String, String> = emptyMap(),
+    val routeBattlesWon: Int = 0,
+    val boostedBattlesWon: Int = 0,
+    val battleEncountersTriggered: Int = 0,
     val ftpProfile: ConsoleConnectionProfile = ConsoleConnectionProfile(),
     val importedSpriteCount: Int = 0,
     val spritePackVersion: Int = 0,
@@ -229,6 +237,155 @@ class CompanionRepository(private val context: Context) {
         }
     }
 
+    suspend fun evolveCompanion(
+        pokemonId: String,
+        targetDex: Int,
+        consumedItemName: String? = null
+    ): Boolean {
+        var evolved = false
+        update { state ->
+            val target = state.pcBox.firstOrNull { it.id == pokemonId }
+                ?: state.watchSession.activePokemon?.takeIf { it.id == pokemonId }
+                ?: return@update state
+            if (!consumedItemName.isNullOrBlank()) {
+                val owned = state.bagItems.firstOrNull { it.name.equals(consumedItemName, ignoreCase = true) }?.quantity ?: 0
+                if (owned <= 0) return@update state
+            }
+            val nextBag = if (!consumedItemName.isNullOrBlank()) {
+                decrementBagItem(state.bagItems, consumedItemName)
+            } else {
+                state.bagItems
+            }
+            val nextMon = EvolutionCatalog.evolveCompanion(target, targetDex)
+            fun replaceMon(mon: WalkerPokemon): WalkerPokemon = if (mon.id == pokemonId) nextMon else mon
+            evolved = true
+            state.copy(
+                pcBox = state.pcBox.map(::replaceMon),
+                bagItems = nextBag,
+                watchSession = state.watchSession.copy(
+                    activePokemon = state.watchSession.activePokemon?.let(::replaceMon),
+                    updatedAtEpochMs = System.currentTimeMillis()
+                ),
+                lastStatusBanner = "Congratulations! ${target.nickname} evolved into ${nextMon.speciesName}!"
+            )
+        }
+        return evolved
+    }
+
+    suspend fun useRareCandy(pokemonId: String): Boolean {
+        var used = false
+        update { state ->
+            val target = state.pcBox.firstOrNull { it.id == pokemonId }
+                ?: state.watchSession.activePokemon?.takeIf { it.id == pokemonId }
+                ?: return@update state
+            val owned = state.bagItems.firstOrNull {
+                it.name.equals("Rare Candy", ignoreCase = true)
+            }?.quantity ?: 0
+            if (owned <= 0) return@update state
+            if (target.level >= 100) {
+                return@update state.copy(
+                    lastStatusBanner = "${target.nickname} is already at Lv.100 (max level)!"
+                )
+            }
+            val newLevel = (target.level + 1).coerceAtMost(100)
+            val meta = NationalDexCatalog.lookup(target.speciesId)
+            val minExp = NationalDexCatalog.expForLevel(newLevel, meta.growthRate)
+            val updatedMoves = if (target.moves.size < 4) {
+                (target.moves + BattleDataCatalog.defaultMovesFor(target.speciesId, newLevel))
+                    .distinct()
+                    .take(4)
+            } else {
+                target.moves
+            }
+            val leveledMon = target.copy(
+                level = newLevel,
+                experience = maxOf(target.experience, minExp),
+                moves = updatedMoves
+            )
+            fun replaceMon(mon: WalkerPokemon): WalkerPokemon = if (mon.id == pokemonId) leveledMon else mon
+            val nextBag = decrementBagItem(state.bagItems, "Rare Candy")
+            used = true
+            state.copy(
+                pcBox = state.pcBox.map(::replaceMon),
+                bagItems = nextBag,
+                watchSession = state.watchSession.copy(
+                    activePokemon = state.watchSession.activePokemon?.let(::replaceMon),
+                    updatedAtEpochMs = System.currentTimeMillis()
+                ),
+                lastStatusBanner = "Used Rare Candy on ${target.nickname}! Grew to Lv.$newLevel!"
+            )
+        }
+        return used
+    }
+
+    suspend fun giveHeldItem(pokemonId: String, itemName: String) {
+        update { state ->
+            val target = state.pcBox.firstOrNull { it.id == pokemonId }
+                ?: state.watchSession.activePokemon?.takeIf { it.id == pokemonId }
+                ?: return@update state
+            val owned = state.bagItems.firstOrNull { it.name.equals(itemName, ignoreCase = true) }?.quantity ?: 0
+            if (owned <= 0) return@update state
+            var updatedBag = decrementBagItem(state.bagItems, itemName)
+            val prevItem = target.heldItemName?.takeIf { it.isNotBlank() }
+            if (prevItem != null) {
+                updatedBag = incrementBagItem(updatedBag, prevItem)
+            }
+            val canonicalName = ItemCatalog.findByName(itemName)?.name ?: itemName
+            fun applyItem(mon: WalkerPokemon): WalkerPokemon =
+                if (mon.id == pokemonId) mon.copy(heldItemName = canonicalName) else mon
+            state.copy(
+                pcBox = state.pcBox.map(::applyItem),
+                bagItems = updatedBag,
+                watchSession = state.watchSession.copy(
+                    activePokemon = state.watchSession.activePokemon?.let(::applyItem),
+                    updatedAtEpochMs = System.currentTimeMillis()
+                ),
+                lastStatusBanner = "${target.nickname} is now holding $canonicalName."
+            )
+        }
+    }
+
+    suspend fun takeHeldItem(pokemonId: String) {
+        update { state ->
+            val target = state.pcBox.firstOrNull { it.id == pokemonId }
+                ?: state.watchSession.activePokemon?.takeIf { it.id == pokemonId }
+                ?: return@update state
+            val prevItem = target.heldItemName?.takeIf { it.isNotBlank() } ?: return@update state
+            val updatedBag = incrementBagItem(state.bagItems, prevItem)
+            fun clearItem(mon: WalkerPokemon): WalkerPokemon =
+                if (mon.id == pokemonId) mon.copy(heldItemName = null) else mon
+            state.copy(
+                pcBox = state.pcBox.map(::clearItem),
+                bagItems = updatedBag,
+                watchSession = state.watchSession.copy(
+                    activePokemon = state.watchSession.activePokemon?.let(::clearItem),
+                    updatedAtEpochMs = System.currentTimeMillis()
+                ),
+                lastStatusBanner = "Returned $prevItem from ${target.nickname} to your Bag."
+            )
+        }
+    }
+
+    private fun decrementBagItem(bag: List<WalkerItem>, itemName: String): List<WalkerItem> =
+        bag.mapNotNull { item ->
+            if (!item.name.equals(itemName, ignoreCase = true)) {
+                item
+            } else if (item.quantity > 1) {
+                item.copy(quantity = item.quantity - 1)
+            } else {
+                null
+            }
+        }
+
+    private fun incrementBagItem(bag: List<WalkerItem>, itemName: String): List<WalkerItem> {
+        val existing = bag.firstOrNull { it.name.equals(itemName, ignoreCase = true) }
+        return if (existing != null) {
+            bag.map { if (it.name.equals(itemName, ignoreCase = true)) it.copy(quantity = it.quantity + 1) else it }
+        } else {
+            bag + ItemCatalog.toWalkerItem(itemName, 1)
+        }
+    }
+
     suspend fun toggleBattleTeamMember(pokemonId: String) {
         update { state ->
             val validIds = state.pcBox.map { it.id }.toSet()
@@ -272,7 +429,9 @@ class CompanionRepository(private val context: Context) {
         updatedTeam: List<WalkerPokemon>,
         wattsReward: Int,
         encounteredWild: WalkerPokemon?,
-        banner: String
+        banner: String,
+        playerWon: Boolean = false,
+        wasBoosted: Boolean = false
     ): StrollSession {
         val byId = updatedTeam.associateBy { it.id }
         val now = System.currentTimeMillis()
@@ -284,6 +443,9 @@ class CompanionRepository(private val context: Context) {
             state.copy(
                 pcBox = nextBox,
                 pendingRouteEncounter = encounteredWild ?: state.pendingRouteEncounter,
+                routeBattlesWon = state.routeBattlesWon + if (playerWon) 1 else 0,
+                boostedBattlesWon = state.boostedBattlesWon + if (playerWon && wasBoosted) 1 else 0,
+                battleEncountersTriggered = state.battleEncountersTriggered + if (encounteredWild != null) 1 else 0,
                 watchSession = state.watchSession.copy(
                     activePokemon = nextActive,
                     watts = newWatts,
@@ -295,6 +457,35 @@ class CompanionRepository(private val context: Context) {
             )
         }
         return current().watchSession
+    }
+
+    suspend fun setHealthConnectOriginFilter(packageName: String?) {
+        val normalized = packageName?.trim()?.takeIf { it.isNotEmpty() }
+        update { state ->
+            state.copy(
+                healthConnectOriginFilter = normalized,
+                watchSession = state.watchSession.copy(
+                    lastHealthDailySteps = -1,
+                    lastHealthEpochDay = 0L
+                ),
+                lastStatusBanner = if (normalized == null) {
+                    "Health Connect step source -> All Sources (Merged)."
+                } else {
+                    val label = state.detectedHealthConnectSources[normalized] ?: normalized
+                    "Health Connect step source -> $label only."
+                }
+            )
+        }
+    }
+
+    suspend fun updateDetectedHealthConnectSources(sources: Map<String, String>) {
+        update { state ->
+            if (state.detectedHealthConnectSources == sources) {
+                state
+            } else {
+                state.copy(detectedHealthConnectSources = sources)
+            }
+        }
     }
 
     suspend fun consumePendingRouteEncounter(): WalkerPokemon? {
@@ -318,6 +509,13 @@ class CompanionRepository(private val context: Context) {
         }
         val validIds = hydratedBox.map { it.id }.toSet()
         val hydratedTeam = state.battleTeamIds.filter { it in validIds }
+        val sanitizedSources = state.detectedHealthConnectSources.mapValues { (pkg, label) ->
+            if (HealthConnectStepClient.isSuspiciousRawLabel(label)) {
+                HealthConnectStepClient.friendlySourceName(context, pkg)
+            } else {
+                label
+            }
+        }
         val hydratedSession = state.watchSession.copy(
             activePokemon = hydratedActive,
             trainerOtName = state.watchSession.trainerOtName.ifBlank { ot },
@@ -327,13 +525,15 @@ class CompanionRepository(private val context: Context) {
         return if (
             hydratedBox == state.pcBox &&
             hydratedSession == state.watchSession &&
-            hydratedTeam == state.battleTeamIds
+            hydratedTeam == state.battleTeamIds &&
+            sanitizedSources == state.detectedHealthConnectSources
         ) {
             state
         } else {
             state.copy(
                 pcBox = hydratedBox,
                 battleTeamIds = hydratedTeam,
+                detectedHealthConnectSources = sanitizedSources,
                 watchSession = hydratedSession
             )
         }
@@ -938,8 +1138,13 @@ class CompanionRepository(private val context: Context) {
     }
 
     private fun evaluateHubAchievements(state: CompanionState): CompanionState {
-        val boxLegendary = state.pcBox.count { it.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS }
-        val boxShiny = state.pcBox.count { it.isShiny }
+        val allOwned = state.pcBox + listOfNotNull(state.watchSession.activePokemon)
+        val boxLegendary = allOwned.count { it.speciesId in AchievementCatalog.LEGENDARY_DEX_IDS }
+        val boxShiny = allOwned.count { it.isShiny }
+        val highestLevel = allOwned.maxOfOrNull { it.level } ?: 0
+        val selectedTeam = state.battleTeamIds
+            .mapNotNull { id -> state.pcBox.firstOrNull { it.id == id } }
+            .take(3)
         val watch = state.watchSession
         val snap = state.watchMetricsSnapshot
 
@@ -959,7 +1164,14 @@ class CompanionRepository(private val context: Context) {
             unlockedRouteIds = snap.unlockedRouteIds + AchievementEngine.unlockedRouteIdsForWatts(
                 lifetimeWatts = lifetimeWatts,
                 unlockAllCourses = false
-            )
+            ),
+            routeBattlesWon = state.routeBattlesWon,
+            boostedBattlesWon = state.boostedBattlesWon,
+            battleEncountersTriggered = state.battleEncountersTriggered,
+            highestCompanionLevel = highestLevel,
+            teamMembersLv60Plus = selectedTeam.count { it.level >= 60 },
+            teamMembersLv80Plus = selectedTeam.count { it.level >= 80 },
+            teamMembersLv100 = selectedTeam.count { it.level >= 100 }
         )
 
         val eval = AchievementEngine.evaluate(

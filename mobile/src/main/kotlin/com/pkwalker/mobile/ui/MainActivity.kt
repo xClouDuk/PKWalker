@@ -91,6 +91,7 @@ import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarStartResult
 import com.pkwalker.shared.engine.RouteBattleEngine
+import com.pkwalker.shared.engine.RouteBattleMode
 import com.pkwalker.shared.engine.RouteBattleState
 import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.StepTrackingSource
@@ -508,6 +509,13 @@ class MainActivity : ComponentActivity() {
                 scope.launch { syncHealthConnectStepsAndPush(forceBanner = true) }
             }
 
+            val handleSelectHealthOrigin: (String?) -> Unit = { packageName ->
+                scope.launch {
+                    repository.setHealthConnectOriginFilter(packageName)
+                    syncHealthConnectStepsAndPush(forceBanner = true)
+                }
+            }
+
             val runManualUpdateCheck: () -> Unit = {
                 scope.launch {
                     updateBusy = true
@@ -752,6 +760,7 @@ class MainActivity : ComponentActivity() {
                                                         },
                                                         onSelectSyncPerformanceMode = handleSelectSyncMode,
                                                         onSelectStepTrackingSource = handleSelectStepSource,
+                                                        onSelectHealthOrigin = handleSelectHealthOrigin,
                                                         onRequestHealthConnectPermission = handleRequestHealthConnectPermission,
                                                         onSyncHealthConnectNow = handleSyncHealthConnectNow,
                                                         onOpenHandheldWalker = { walkerSubMode = WalkerSubMode.HANDHELD },
@@ -952,6 +961,38 @@ class MainActivity : ComponentActivity() {
                                             onSwapMove = { mon, slotIdx, moveName ->
                                                 scope.launch { repository.swapCompanionMove(mon.id, slotIdx, moveName) }
                                             },
+                                            onEvolveCompanion = { mon, targetDex, consumedItem ->
+                                                scope.launch {
+                                                    val evolved = repository.evolveCompanion(mon.id, targetDex, consumedItem)
+                                                    if (evolved && repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
+                                            onUseRareCandy = { mon ->
+                                                scope.launch {
+                                                    val used = repository.useRareCandy(mon.id)
+                                                    if (used && repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
+                                            onGiveHeldItem = { mon, itemName ->
+                                                scope.launch {
+                                                    repository.giveHeldItem(mon.id, itemName)
+                                                    if (repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
+                                            onTakeHeldItem = { mon ->
+                                                scope.launch {
+                                                    repository.takeHeldItem(mon.id)
+                                                    if (repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
                                             onExportPkFile = { mon ->
                                                 pendingExportPokemon = mon
                                                 val ext = mon.originFormat.name.lowercase().takeIf { it.startsWith("pk") } ?: "pk9"
@@ -1004,7 +1045,9 @@ class MainActivity : ComponentActivity() {
                                                     updatedTeam = updatedTeam,
                                                     wattsReward = battle.wattsBonusEarned,
                                                     encounteredWild = battle.triggeredEncounter,
-                                                    banner = banner
+                                                    banner = banner,
+                                                    playerWon = battle.playerWon,
+                                                    wasBoosted = battle.mode == RouteBattleMode.WATT_BOOSTED
                                                 )
                                                 syncClient.pushPhoneSessionToWatch(updated)
                                             },
@@ -1215,6 +1258,7 @@ class MainActivity : ComponentActivity() {
                                             onSelectTemperatureUnit = handleSelectTemperatureUnit,
                                             onSelectSyncPerformanceMode = handleSelectSyncMode,
                                             onSelectStepTrackingSource = handleSelectStepSource,
+                                            onSelectHealthOrigin = handleSelectHealthOrigin,
                                             onRequestHealthConnectPermission = handleRequestHealthConnectPermission,
                                             onSyncHealthConnectNow = handleSyncHealthConnectNow,
                                             onToggleUnlockAllCourses = { enabled ->
@@ -1511,16 +1555,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun syncHealthConnectStepsAndPush(forceBanner: Boolean) {
-        HealthConnectStepClient.readTodayStepsTotal(applicationContext)
-            .onSuccess { todaySteps ->
-                val (updated, _) = repository.applyHealthConnectTodaySteps(todaySteps)
+        val currentState = repository.current()
+        val originFilter = currentState.healthConnectOriginFilter
+        HealthConnectStepClient.readTodayStepsWithSources(applicationContext, originFilter)
+            .onSuccess { snapshot ->
+                val sourcesMap = snapshot.activeOrigins.associate { it.packageName to it.displayName }
+                repository.updateDetectedHealthConnectSources(sourcesMap)
+                val (updated, _) = repository.applyHealthConnectTodaySteps(snapshot.todaySteps)
                 if (updated != null) {
                     val urgent = updated.syncPerformanceMode != SyncPerformanceMode.BATTERY_SAVER
                     syncClient.pushPhoneSessionToWatch(updated, urgent = urgent)
                 }
                 if (forceBanner) {
+                    val sourceLabel = originFilter?.let { pkg ->
+                        sourcesMap[pkg] ?: pkg
+                    } ?: "All Sources"
                     repository.update {
-                        it.copy(lastStatusBanner = "Health Connect synced ($todaySteps steps today).")
+                        it.copy(lastStatusBanner = "Health Connect synced ${snapshot.todaySteps} steps today ($sourceLabel).")
                     }
                 }
             }

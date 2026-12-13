@@ -170,6 +170,127 @@ object AchievementCatalog {
             rarity = AchievementRarity.UNCOMMON,
             targetProgress = 5L,
             playGamesAchievementId = "pgs_pkwalker_park_curator"
+        ),
+
+        // Route Battles
+        AchievementDefinition(
+            id = "battle_win_1",
+            title = "First Challenger",
+            description = "Win your first 3v3 Route Battle.",
+            category = AchievementCategory.BATTLES,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_battle_win_1"
+        ),
+        AchievementDefinition(
+            id = "battle_win_10",
+            title = "Route Regular",
+            description = "Win 10 Route Battles.",
+            category = AchievementCategory.BATTLES,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 10L,
+            playGamesAchievementId = "pgs_pkwalker_battle_win_10"
+        ),
+        AchievementDefinition(
+            id = "battle_win_25",
+            title = "Route Veteran",
+            description = "Win 25 Route Battles.",
+            category = AchievementCategory.BATTLES,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 25L,
+            playGamesAchievementId = "pgs_pkwalker_battle_win_25"
+        ),
+        AchievementDefinition(
+            id = "battle_win_50",
+            title = "Route Champion",
+            description = "Win 50 Route Battles.",
+            category = AchievementCategory.BATTLES,
+            rarity = AchievementRarity.EPIC,
+            targetProgress = 50L,
+            playGamesAchievementId = "pgs_pkwalker_battle_win_50"
+        ),
+        AchievementDefinition(
+            id = "boosted_win_5",
+            title = "Watt Contender",
+            description = "Win 5 Watt-Boosted (15W) Route Battles.",
+            category = AchievementCategory.BATTLES,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 5L,
+            playGamesAchievementId = "pgs_pkwalker_boosted_win_5"
+        ),
+        AchievementDefinition(
+            id = "boosted_win_25",
+            title = "Watt Master",
+            description = "Win 25 Watt-Boosted (15W) Route Battles.",
+            category = AchievementCategory.BATTLES,
+            rarity = AchievementRarity.EPIC,
+            targetProgress = 25L,
+            playGamesAchievementId = "pgs_pkwalker_boosted_win_25"
+        ),
+        AchievementDefinition(
+            id = "battle_scout",
+            title = "Trail Scout",
+            description = "Trigger a bonus Handheld route encounter from a Watt-Boosted Battle.",
+            category = AchievementCategory.BATTLES,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_battle_scout"
+        ),
+
+        // Companion Level & Full Squad Mastery
+        AchievementDefinition(
+            id = "companion_lv_60",
+            title = "Seasoned Partner",
+            description = "Raise any companion to Level 60.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 60L,
+            playGamesAchievementId = "pgs_pkwalker_companion_lv_60"
+        ),
+        AchievementDefinition(
+            id = "companion_lv_80",
+            title = "Elite Partner",
+            description = "Raise any companion to Level 80.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 80L,
+            playGamesAchievementId = "pgs_pkwalker_companion_lv_80"
+        ),
+        AchievementDefinition(
+            id = "companion_lv_100",
+            title = "Peak Mastery",
+            description = "Raise any companion to Level 100.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.LEGENDARY,
+            targetProgress = 100L,
+            playGamesAchievementId = "pgs_pkwalker_companion_lv_100"
+        ),
+        AchievementDefinition(
+            id = "full_team_lv_60",
+            title = "Veteran Squad (Lv.60+)",
+            description = "Assemble a full 3v3 battle team of Level 60+ companions.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 3L,
+            playGamesAchievementId = "pgs_pkwalker_full_team_lv_60"
+        ),
+        AchievementDefinition(
+            id = "full_team_lv_80",
+            title = "Elite Squad (Lv.80+)",
+            description = "Assemble a full 3v3 battle team of Level 80+ companions.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.EPIC,
+            targetProgress = 3L,
+            playGamesAchievementId = "pgs_pkwalker_full_team_lv_80"
+        ),
+        AchievementDefinition(
+            id = "full_team_lv_100",
+            title = "Apex Squad (Lv.100)",
+            description = "Assemble a full 3v3 battle team of Level 100 companions.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.LEGENDARY,
+            targetProgress = 3L,
+            playGamesAchievementId = "pgs_pkwalker_full_team_lv_100"
         )
     )
 

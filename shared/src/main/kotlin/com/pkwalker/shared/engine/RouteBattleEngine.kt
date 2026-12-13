@@ -2,6 +2,8 @@ package com.pkwalker.shared.engine
 
 import com.pkwalker.shared.catalog.BattleDataCatalog
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.catalog.EvolutionCatalog
+import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.catalog.MoveCategory
 import com.pkwalker.shared.catalog.MoveDefinition
 import com.pkwalker.shared.catalog.NationalDexCatalog
@@ -57,9 +59,13 @@ data class BattleCombatant(
     val maxHp: Int,
     val currentHp: Int,
     val movePps: Map<String, Int>,
-    val participated: Boolean = false
+    val participated: Boolean = false,
+    val heldItemConsumed: Boolean = false,
+    val lockedMoveName: String? = null
 ) {
     val isFainted: Boolean get() = currentHp <= 0
+    val activeHeldItem: String?
+        get() = pokemon.heldItemName?.takeIf { !heldItemConsumed && it.isNotBlank() }
 }
 
 data class RouteBattleState(
@@ -228,13 +234,43 @@ object RouteBattleEngine {
 
         val playerStats = computeStats(player.pokemon)
         val enemyStats = computeStats(enemy.pokemon)
+        val playerSpeed = if (player.activeHeldItem.equals("Choice Scarf", ignoreCase = true)) {
+            (playerStats.speed * 1.5).roundToInt()
+        } else {
+            playerStats.speed
+        }
+        val enemySpeed = if (enemy.activeHeldItem.equals("Choice Scarf", ignoreCase = true)) {
+            (enemyStats.speed * 1.5).roundToInt()
+        } else {
+            enemyStats.speed
+        }
+        val playerQuickClaw = player.activeHeldItem.equals("Quick Claw", ignoreCase = true) && rng.nextInt(100) < 20
+        val enemyQuickClaw = enemy.activeHeldItem.equals("Quick Claw", ignoreCase = true) && rng.nextInt(100) < 20
+
+        val logs = mutableListOf<String>()
         val playerGoesFirst = when {
             playerMove.priority != enemyMove.priority -> playerMove.priority > enemyMove.priority
-            playerStats.speed != enemyStats.speed -> playerStats.speed > enemyStats.speed
+            playerQuickClaw && !enemyQuickClaw -> {
+                logs += "${player.pokemon.nickname}'s Quick Claw let it move first!"
+                true
+            }
+            enemyQuickClaw && !playerQuickClaw -> {
+                logs += "${enemy.pokemon.nickname}'s Quick Claw let it move first!"
+                false
+            }
+            playerSpeed != enemySpeed -> playerSpeed > enemySpeed
             else -> rng.nextBoolean()
         }
 
-        val logs = mutableListOf<String>()
+        // Apply Choice lock when attacker uses an offensive or selected move while holding a Choice item
+        val playerHeld = player.activeHeldItem.orEmpty()
+        if (playerHeld in setOf("Choice Band", "Choice Specs", "Choice Scarf") && player.lockedMoveName == null) {
+            current = updateCombatant(current, isPlayer = true) { it.copy(lockedMoveName = playerMove.name) }
+        }
+        val enemyHeld = enemy.activeHeldItem.orEmpty()
+        if (enemyHeld in setOf("Choice Band", "Choice Specs", "Choice Scarf") && enemy.lockedMoveName == null) {
+            current = updateCombatant(current, isPlayer = false) { it.copy(lockedMoveName = enemyMove.name) }
+        }
         var lastType: PokemonType? = null
         var lastTargetEnemy: Boolean? = null
         var lastEff = 1.0
@@ -296,7 +332,11 @@ object RouteBattleEngine {
         val wasForcedSwitch = state.mustSwitch
         val newActive = state.playerTeam[newIndex]
         val updatedTeam = state.playerTeam.mapIndexed { idx, c ->
-            if (idx == newIndex) c.copy(participated = true) else c
+            when (idx) {
+                state.activePlayerIndex -> c.copy(lockedMoveName = null)
+                newIndex -> c.copy(participated = true)
+                else -> c
+            }
         }
         var next = state.copy(
             playerTeam = updatedTeam,
@@ -410,6 +450,23 @@ object RouteBattleEngine {
             }
         }
 
+        // End-of-turn Leftovers healing for surviving non-fainted active battlers
+        val leftoverLogs = mutableListOf<String>()
+        listOf(true to current.activePlayer, false to current.activeEnemy).forEach { (isPlayer, battler) ->
+            if (!battler.isFainted &&
+                battler.activeHeldItem.equals("Leftovers", ignoreCase = true) &&
+                battler.currentHp < battler.maxHp
+            ) {
+                val heal = (battler.maxHp / 16).coerceAtLeast(1)
+                val nextHp = (battler.currentHp + heal).coerceAtMost(battler.maxHp)
+                current = updateCombatant(current, isPlayer) { it.copy(currentHp = nextHp) }
+                leftoverLogs += "${battler.pokemon.nickname} restored +${nextHp - battler.currentHp} HP via Leftovers!"
+            }
+        }
+        if (leftoverLogs.isNotEmpty()) {
+            current = current.copy(turnLog = (current.turnLog + leftoverLogs).takeLast(6))
+        }
+
         return current
     }
 
@@ -479,6 +536,15 @@ object RouteBattleEngine {
             return SingleHitOutcome(next, "${attacker.pokemon.nickname} used ${move.name}!", 1.0)
         }
 
+        val atkItem = attacker.activeHeldItem.orEmpty()
+        val defItem = defender.activeHeldItem.orEmpty()
+
+        // Air Balloon grants Ground immunity while unconsumed
+        if (move.type == PokemonType.GROUND && defItem.equals("Air Balloon", ignoreCase = true)) {
+            val next = updateAttackerPps(state, attackerIsPlayer, updatedPpMap)
+            return SingleHitOutcome(next, "${defender.pokemon.nickname}'s Air Balloon avoided the Ground move!", 0.0)
+        }
+
         val eff = TypeChart.multiplier(move.type, defender.pokemon.types)
         if (eff == 0.0) {
             val next = updateAttackerPps(state, attackerIsPlayer, updatedPpMap)
@@ -488,25 +554,129 @@ object RouteBattleEngine {
         val atkStats = computeStats(attacker.pokemon)
         val defStats = computeStats(defender.pokemon)
         val atkVal = if (move.category == MoveCategory.PHYSICAL) atkStats.atk else atkStats.spAtk
-        val defVal = if (move.category == MoveCategory.PHYSICAL) defStats.def else defStats.spDef
+        var defVal = if (move.category == MoveCategory.PHYSICAL) defStats.def else defStats.spDef
+        if (defItem.equals("Eviolite", ignoreCase = true) && EvolutionCatalog.canEverEvolve(defender.pokemon.speciesId)) {
+            defVal = (defVal * 1.5).roundToInt().coerceAtLeast(1)
+        }
+        if (defItem.equals("Assault Vest", ignoreCase = true) && move.category == MoveCategory.SPECIAL) {
+            defVal = (defVal * 1.5).roundToInt().coerceAtLeast(1)
+        }
+
+        val itemDmgMultiplier = buildList {
+            if (atkItem.equals("Choice Band", true) && move.category == MoveCategory.PHYSICAL) add(1.5)
+            if (atkItem.equals("Choice Specs", true) && move.category == MoveCategory.SPECIAL) add(1.5)
+            if (atkItem.equals("Muscle Band", true) && move.category == MoveCategory.PHYSICAL) add(1.1)
+            if (atkItem.equals("Wise Glasses", true) && move.category == MoveCategory.SPECIAL) add(1.1)
+            if (atkItem.equals("Life Orb", true)) add(1.3)
+            if (atkItem.equals("Expert Belt", true) && eff > 1.0) add(1.2)
+            val heldDef = ItemCatalog.findByName(atkItem)
+            if (heldDef?.typeBoost == move.type) add(1.2)
+        }.fold(1.0) { acc, m -> acc * m }
+
+        val critChance = if (atkItem.equals("Scope Lens", true) || atkItem.equals("Razor Claw", true)) 12 else 4
+        val isCrit = rng.nextInt(100) < critChance
+        val critMult = if (isCrit) 1.5 else 1.0
+
         val stab = if (move.type in attacker.pokemon.types) 1.5 else 1.0
         val variance = rng.nextInt(85, 101) / 100.0
         val rawDmg = ((((2.0 * attacker.pokemon.level / 5.0 + 2.0) * move.power * atkVal / defVal.coerceAtLeast(1)) / 50.0) + 2.0) *
-            stab * eff * variance
-        val finalDmg = max(1, rawDmg.roundToInt())
+            stab * eff * variance * itemDmgMultiplier * critMult
+        var finalDmg = max(1, rawDmg.roundToInt())
 
-        val newDefenderHp = (defender.currentHp - finalDmg).coerceAtLeast(0)
-        val next = applyDamageAndPp(state, attackerIsPlayer, updatedPpMap, newDefenderHp)
+        val extraLogs = mutableListOf<String>()
+        var nextState = updateAttackerPps(state, attackerIsPlayer, updatedPpMap)
 
+        var newDefenderHp = (defender.currentHp - finalDmg).coerceAtLeast(0)
+        var defConsumed = defender.heldItemConsumed
+
+        // Focus Sash: if at full HP and hit would KO, survive at 1 HP
+        if (newDefenderHp == 0 && !defConsumed && defItem.equals("Focus Sash", true) && defender.currentHp == defender.maxHp) {
+            newDefenderHp = 1
+            defConsumed = true
+            extraLogs += "${defender.pokemon.nickname} hung on using Focus Sash!"
+        }
+
+        // Air Balloon pops when hit by any damaging move
+        if (finalDmg > 0 && !defConsumed && defItem.equals("Air Balloon", true)) {
+            defConsumed = true
+            extraLogs += "${defender.pokemon.nickname}'s Air Balloon popped!"
+        }
+
+        // Oran Berry / Sitrus Berry heal when surviving below or at 50% HP
+        if (newDefenderHp in 1 until defender.maxHp && !defConsumed && newDefenderHp * 2 <= defender.maxHp) {
+            when {
+                defItem.equals("Oran Berry", true) -> {
+                    val healedHp = (newDefenderHp + 10).coerceAtMost(defender.maxHp)
+                    extraLogs += "${defender.pokemon.nickname} ate Oran Berry (+${healedHp - newDefenderHp} HP)!"
+                    newDefenderHp = healedHp
+                    defConsumed = true
+                }
+                defItem.equals("Sitrus Berry", true) -> {
+                    val healAmt = (defender.maxHp / 4).coerceAtLeast(1)
+                    val healedHp = (newDefenderHp + healAmt).coerceAtMost(defender.maxHp)
+                    extraLogs += "${defender.pokemon.nickname} ate Sitrus Berry (+${healedHp - newDefenderHp} HP)!"
+                    newDefenderHp = healedHp
+                    defConsumed = true
+                }
+            }
+        }
+
+        nextState = updateCombatant(nextState, isPlayer = !attackerIsPlayer) {
+            it.copy(currentHp = newDefenderHp, heldItemConsumed = defConsumed)
+        }
+
+        // Attacker recoil / healing items + Defender Rocky Helmet
+        var nextAttackerHp = attacker.currentHp
+        if (atkItem.equals("Shell Bell", true) && newDefenderHp < defender.currentHp) {
+            val heal = (finalDmg / 8).coerceAtLeast(1)
+            nextAttackerHp = (nextAttackerHp + heal).coerceAtMost(attacker.maxHp)
+        }
+        if (atkItem.equals("Life Orb", true)) {
+            val recoil = (attacker.maxHp / 10).coerceAtLeast(1)
+            nextAttackerHp = (nextAttackerHp - recoil).coerceAtLeast(0)
+            extraLogs += "${attacker.pokemon.nickname} lost -$recoil HP to Life Orb!"
+        }
+        if (defItem.equals("Rocky Helmet", true) && move.category == MoveCategory.PHYSICAL && nextAttackerHp > 0) {
+            val rocky = (attacker.maxHp / 6).coerceAtLeast(1)
+            nextAttackerHp = (nextAttackerHp - rocky).coerceAtLeast(0)
+            extraLogs += "${attacker.pokemon.nickname} was hurt (-$rocky HP) by Rocky Helmet!"
+        }
+        if (nextAttackerHp != attacker.currentHp) {
+            nextState = updateCombatant(nextState, isPlayer = attackerIsPlayer) {
+                it.copy(currentHp = nextAttackerHp)
+            }
+        }
+
+        val critTag = if (isCrit) " Crit!" else ""
         val effTag = when {
             eff >= 2.0 -> " Super effective!"
             eff < 1.0 -> " Not very effective..."
             else -> ""
         }
+        val baseLine = "${attacker.pokemon.nickname} used ${move.name} (-$finalDmg HP)!$critTag$effTag"
+        val combinedLog = if (extraLogs.isEmpty()) baseLine else "$baseLine ${extraLogs.joinToString(" ")}"
         return SingleHitOutcome(
-            nextState = next,
-            logLine = "${attacker.pokemon.nickname} used ${move.name} (-$finalDmg HP)!$effTag",
+            nextState = nextState,
+            logLine = combinedLog,
             effectiveness = eff
+        )
+    }
+
+    private fun updateCombatant(
+        state: RouteBattleState,
+        isPlayer: Boolean,
+        transform: (BattleCombatant) -> BattleCombatant
+    ): RouteBattleState = if (isPlayer) {
+        state.copy(
+            playerTeam = state.playerTeam.mapIndexed { idx, c ->
+                if (idx == state.activePlayerIndex) transform(c) else c
+            }
+        )
+    } else {
+        state.copy(
+            enemyTeam = state.enemyTeam.mapIndexed { idx, c ->
+                if (idx == state.activeEnemyIndex) transform(c) else c
+            }
         )
     }
 

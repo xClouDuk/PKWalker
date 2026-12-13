@@ -94,6 +94,13 @@ object AchievementEngine {
             "bond_5h", "bond_10h", "bond_50h", "bond_100h" -> metrics.totalCompanionSeconds
             "first_transfer" -> metrics.transfersCompletedCount.toLong()
             "park_curator" -> metrics.parkResidentsCount.toLong()
+            "battle_win_1", "battle_win_10", "battle_win_25", "battle_win_50" -> metrics.routeBattlesWon.toLong()
+            "boosted_win_5", "boosted_win_25" -> metrics.boostedBattlesWon.toLong()
+            "battle_scout" -> metrics.battleEncountersTriggered.toLong()
+            "companion_lv_60", "companion_lv_80", "companion_lv_100" -> metrics.highestCompanionLevel.toLong()
+            "full_team_lv_60" -> metrics.teamMembersLv60Plus.toLong()
+            "full_team_lv_80" -> metrics.teamMembersLv80Plus.toLong()
+            "full_team_lv_100" -> metrics.teamMembersLv100.toLong()
             else -> 0L
         }
     }

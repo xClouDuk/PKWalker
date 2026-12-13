@@ -72,4 +72,47 @@ class AchievementEngineTest {
             assertEquals(course.minWattsToUnlock.toLong(), def?.targetProgress)
         }
     }
+
+    @Test
+    fun `battle, level 60-80-100, and full 3v3 squad achievements unlock at exact thresholds`() {
+        val partialMetrics = AchievementMetrics(
+            routeBattlesWon = 10,
+            boostedBattlesWon = 5,
+            battleEncountersTriggered = 1,
+            highestCompanionLevel = 80,
+            teamMembersLv60Plus = 3,
+            teamMembersLv80Plus = 2,
+            teamMembersLv100 = 0
+        )
+
+        val partialResult = AchievementEngine.evaluate(emptyMap(), partialMetrics, nowEpochMs = 2_000L)
+        val partialIds = partialResult.newlyUnlocked.map { it.id }.toSet()
+
+        assertTrue("battle_win_1" in partialIds)
+        assertTrue("battle_win_10" in partialIds)
+        assertFalse("battle_win_25" in partialIds)
+        assertTrue("boosted_win_5" in partialIds)
+        assertTrue("battle_scout" in partialIds)
+        assertTrue("companion_lv_60" in partialIds)
+        assertTrue("companion_lv_80" in partialIds)
+        assertFalse("companion_lv_100" in partialIds)
+        assertTrue("full_team_lv_60" in partialIds)
+        assertFalse("full_team_lv_80" in partialIds) // 2/3 does NOT unlock full squad
+
+        val apexMetrics = partialMetrics.copy(
+            routeBattlesWon = 50,
+            boostedBattlesWon = 25,
+            highestCompanionLevel = 100,
+            teamMembersLv60Plus = 3,
+            teamMembersLv80Plus = 3,
+            teamMembersLv100 = 3
+        )
+        val apexResult = AchievementEngine.evaluate(partialResult.records, apexMetrics, nowEpochMs = 3_000L)
+        val apexIds = apexResult.newlyUnlocked.map { it.id }.toSet()
+        assertTrue("battle_win_50" in apexIds)
+        assertTrue("boosted_win_25" in apexIds)
+        assertTrue("companion_lv_100" in apexIds)
+        assertTrue("full_team_lv_80" in apexIds)
+        assertTrue("full_team_lv_100" in apexIds)
+    }
 }

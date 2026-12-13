@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -64,10 +66,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.pkwalker.mobile.data.CompanionState
 import com.pkwalker.shared.catalog.BattleDataCatalog
+import com.pkwalker.shared.catalog.EvolutionCandidate
+import com.pkwalker.shared.catalog.EvolutionCatalog
 import com.pkwalker.shared.catalog.FormAndGenderCatalog
+import com.pkwalker.shared.catalog.ItemCatalog
+import com.pkwalker.shared.catalog.ItemGroup
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.WalkerPokemon
+import java.time.LocalTime
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,6 +86,10 @@ fun BoxGridScreen(
     onToggleBattleTeam: (WalkerPokemon) -> Unit,
     onRenameCompanion: (WalkerPokemon, String) -> Unit,
     onSwapMove: (WalkerPokemon, Int, String) -> Unit,
+    onEvolveCompanion: (WalkerPokemon, Int, String?) -> Unit,
+    onUseRareCandy: (WalkerPokemon) -> Unit,
+    onGiveHeldItem: (WalkerPokemon, String) -> Unit,
+    onTakeHeldItem: (WalkerPokemon) -> Unit,
     onExportPkFile: (WalkerPokemon) -> Unit,
     onCopyShowdown: (WalkerPokemon) -> Unit,
     onDelete: (WalkerPokemon) -> Unit
@@ -95,27 +106,231 @@ fun BoxGridScreen(
     val teamMembers = remember(state.pcBox, teamIds) {
         teamIds.mapNotNull { id -> state.pcBox.firstOrNull { it.id == id } }
     }
+    val totalBagQty = remember(state.bagItems) { state.bagItems.sumOf { it.quantity } }
 
+    var showBagView by remember { mutableStateOf(false) }
+    var pendingBagUseItem by remember { mutableStateOf<String?>(null) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var renameDialogTarget by remember { mutableStateOf<WalkerPokemon?>(null) }
     var releaseConfirmTarget by remember { mutableStateOf<WalkerPokemon?>(null) }
+    var heldItemPickerTarget by remember { mutableStateOf<WalkerPokemon?>(null) }
+    var evoChoiceTarget by remember { mutableStateOf<Pair<WalkerPokemon, List<EvolutionCandidate>>?>(null) }
     var movePickerSlot by remember { mutableIntStateOf(-1) }
+
+    val activeBagUseItem = remember(pendingBagUseItem, state.bagItems) {
+        pendingBagUseItem?.takeIf { itemName ->
+            state.bagItems.any { it.name.equals(itemName, ignoreCase = true) && it.quantity > 0 }
+        }
+    }
+    val bagUseIsRareCandy = remember(activeBagUseItem) {
+        activeBagUseItem != null && ItemCatalog.isRareCandy(activeBagUseItem)
+    }
+    val bagUseEvosByMonId: Map<String, List<EvolutionCandidate>> = remember(
+        activeBagUseItem,
+        bagUseIsRareCandy,
+        sortedBox,
+        state.bagItems,
+        state.weather
+    ) {
+        if (activeBagUseItem == null || bagUseIsRareCandy) {
+            emptyMap()
+        } else {
+            val hourNow = LocalTime.now().hour
+            sortedBox.associate { mon ->
+                val matches = EvolutionCatalog.evaluateEvolutions(
+                    pokemon = mon,
+                    bagItems = state.bagItems,
+                    weather = state.weather,
+                    currentHourOfDay = hourNow
+                ).filter { cand ->
+                    cand.isEligible && cand.rule.requiredItem.equals(activeBagUseItem, ignoreCase = true)
+                }.distinctBy { it.rule.toDex }
+                mon.id to matches
+            }
+        }
+    }
 
     val selectedMon = remember(selectedId, state.pcBox) {
         selectedId?.let { id -> state.pcBox.firstOrNull { it.id == id } }
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 104.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
-        contentPadding = PaddingValues(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (!showBagView) {
+                Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                    Text("Storage Box (${sortedBox.size})", maxLines = 1)
+                }
+                OutlinedButton(onClick = { showBagView = true }, modifier = Modifier.weight(1f)) {
+                    Text("Item Bag ($totalBagQty)", maxLines = 1)
+                }
+            } else {
+                OutlinedButton(onClick = { showBagView = false }, modifier = Modifier.weight(1f)) {
+                    Text("Storage Box (${sortedBox.size})", maxLines = 1)
+                }
+                Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                    Text("Item Bag ($totalBagQty)", maxLines = 1)
+                }
+            }
+        }
+
+        if (showBagView) {
+            val groupedBag = remember(state.bagItems) {
+                state.bagItems
+                    .filter { it.quantity > 0 }
+                    .groupBy { ItemCatalog.groupFor(it.name, it.category) }
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (state.bagItems.none { it.quantity > 0 }) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Your Bag Is Empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Use Dowsing (3W) or collect Wake Gifts on your watch or Handheld Walker to discover Evolution Stones, Oran/Sitrus Berries, Quick Claw, Leftovers, Choice items, and type-boosting gear. Tap any companion in Storage Box to Give or Take held items.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    ItemGroup.entries.forEach { group ->
+                        val itemsInGroup = groupedBag[group].orEmpty().sortedBy { it.name }
+                        if (itemsInGroup.isNotEmpty()) {
+                            item(key = "header_${group.name}") {
+                                Text(
+                                    text = group.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            items(itemsInGroup, key = { "${group.name}_${it.name}" }) { item ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(item.name, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = ItemCatalog.describe(item.name),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "x${item.quantity}",
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
+                                            if (ItemCatalog.isUsableFromBag(item.name)) {
+                                                FilledTonalButton(
+                                                    onClick = {
+                                                        pendingBagUseItem = item.name
+                                                        selectedId = null
+                                                        showBagView = false
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                                ) {
+                                                    Text("Use", maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 104.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                contentPadding = PaddingValues(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (activeBagUseItem != null) {
+                    val eligibleCount = sortedBox.count { mon ->
+                        if (bagUseIsRareCandy) mon.level < 100
+                        else bagUseEvosByMonId[mon.id].orEmpty().isNotEmpty()
+                    }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Using $activeBagUseItem",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = if (eligibleCount == 0) {
+                                        "No companions in Storage Box can use $activeBagUseItem right now."
+                                    } else if (bagUseIsRareCandy) {
+                                        "Tap any highlighted companion below to grant +1 Level ($eligibleCount ready)."
+                                    } else {
+                                        "Tap a highlighted companion below to evolve with $activeBagUseItem ($eligibleCount ready)."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(onClick = { pendingBagUseItem = null }) {
+                                Text("Cancel")
+                            }
+                        }
+                    }
+                }
                 Text(
                     text = "Companion Storage (${sortedBox.size} • National Index Order)",
                     style = MaterialTheme.typography.titleMedium,
@@ -217,6 +432,12 @@ fun BoxGridScreen(
             val teamIdx = teamIds.indexOf(mon.id)
             val isStrolling = state.watchSession.activePokemon?.id == mon.id
             val isParkResident = mon.id in state.parkResidentIds
+            val bagUseEvos = bagUseEvosByMonId[mon.id].orEmpty()
+            val isEligibleForBagItem = when {
+                activeBagUseItem == null -> true
+                bagUseIsRareCandy -> mon.level < 100
+                else -> bagUseEvos.isNotEmpty()
+            }
             val sprite = remember(mon.id, mon.speciesId, mon.isShiny, state.spritePackVersion, state.theme) {
                 ParkSpriteRenderer.renderParkSprite(
                     context = context,
@@ -228,8 +449,22 @@ fun BoxGridScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { selectedId = mon.id },
+                    .alpha(if (activeBagUseItem != null && !isEligibleForBagItem) 0.42f else 1f)
+                    .clickable(enabled = activeBagUseItem == null || isEligibleForBagItem) {
+                        if (activeBagUseItem != null) {
+                            if (bagUseIsRareCandy) {
+                                onUseRareCandy(mon)
+                                pendingBagUseItem = null
+                            } else if (bagUseEvos.isNotEmpty()) {
+                                evoChoiceTarget = mon to bagUseEvos
+                            }
+                        } else {
+                            selectedId = mon.id
+                        }
+                    },
                 border = when {
+                    activeBagUseItem != null && isEligibleForBagItem ->
+                        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
                     teamIdx >= 0 -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                     isStrolling -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary)
                     else -> null
@@ -254,6 +489,8 @@ fun BoxGridScreen(
                             fontSize = 10.sp
                         )
                         val badge = when {
+                            activeBagUseItem != null && isEligibleForBagItem ->
+                                if (bagUseIsRareCandy) "USE" else "EVOLVE"
                             teamIdx >= 0 -> "T${teamIdx + 1}"
                             isStrolling -> "WALK"
                             isParkResident -> "PARK"
@@ -297,6 +534,8 @@ fun BoxGridScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+            }
+        }
             }
         }
     }
@@ -415,7 +654,111 @@ fun BoxGridScreen(
                         "OT / ID",
                         "${mon.otName.ifBlank { state.trainerOtName.ifBlank { "Walker" } }} (#${mon.otId.toString().padStart(5, '0')})"
                     )
+                    InfoPairRow("Friendship", "${EvolutionCatalog.effectiveFriendship(mon)} / 255")
                     InfoPairRow("Held Item", mon.heldItemName ?: "None")
+                    if (!mon.heldItemName.isNullOrBlank()) {
+                        Text(
+                            text = ItemCatalog.describe(mon.heldItemName!!),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val hasHoldables = state.bagItems.any { it.quantity > 0 && ItemCatalog.isHoldable(it.name) }
+                        OutlinedButton(
+                            enabled = hasHoldables,
+                            onClick = { heldItemPickerTarget = mon },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (mon.heldItemName.isNullOrBlank()) "Give Item" else "Swap Item",
+                                maxLines = 1
+                            )
+                        }
+                        if (!mon.heldItemName.isNullOrBlank()) {
+                            OutlinedButton(
+                                onClick = { onTakeHeldItem(mon) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Take Item", maxLines = 1)
+                            }
+                        }
+                    }
+
+                    val evoCandidates = remember(
+                        mon.speciesId,
+                        mon.level,
+                        mon.friendship,
+                        mon.stepsWalkedWith,
+                        mon.moves,
+                        mon.gender,
+                        state.bagItems,
+                        state.weather
+                    ) {
+                        EvolutionCatalog.evaluateEvolutions(
+                            pokemon = mon,
+                            bagItems = state.bagItems,
+                            weather = state.weather,
+                            currentHourOfDay = LocalTime.now().hour
+                        )
+                    }
+                    if (evoCandidates.isNotEmpty()) {
+                        val eligibleEvos = evoCandidates
+                            .filter { it.isEligible }
+                            .sortedBy { it.rule.requiredItem != null }
+                            .distinctBy { it.rule.toDex }
+                        val eligibleDexSet = eligibleEvos.map { it.rule.toDex }.toSet()
+                        val lockedEvos = evoCandidates
+                            .filter { !it.isEligible && it.rule.toDex !in eligibleDexSet }
+                            .distinctBy { it.rule.toDex }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("Evolution", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                when {
+                                    eligibleEvos.size > 1 -> {
+                                        Button(
+                                            onClick = { evoChoiceTarget = mon to eligibleEvos },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Evolve — Choose Path (${eligibleEvos.size} Ready)")
+                                        }
+                                        Text(
+                                            text = "Ready: ${eligibleEvos.joinToString(", ") { it.targetSpeciesName }}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    eligibleEvos.size == 1 -> {
+                                        val cand = eligibleEvos.first()
+                                        Button(
+                                            onClick = { evoChoiceTarget = mon to eligibleEvos },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            val itemNote = cand.rule.requiredItem?.let { " (Uses $it)" } ?: ""
+                                            Text("Evolve -> ${cand.targetSpeciesName}$itemNote")
+                                        }
+                                    }
+                                }
+                                lockedEvos.forEach { cand ->
+                                    Text(
+                                        text = "${cand.targetSpeciesName}: ${cand.missingReason ?: cand.summary}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
                     InfoPairRow(
                         "Nature",
                         buildString {
@@ -566,6 +909,111 @@ fun BoxGridScreen(
         }
     }
 
+    // Evolution Branch Choice Dialog (supports Eevee & all branching lines + Bag Stone use)
+    val evoPair = evoChoiceTarget
+    if (evoPair != null) {
+        val (evoMon, evoOptions) = evoPair
+        Dialog(onDismissRequest = { evoChoiceTarget = null }) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (evoOptions.size > 1) {
+                            "Choose Evolution for ${evoMon.nickname}"
+                        } else {
+                            "Confirm Evolution"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (evoOptions.size > 1) {
+                            "Multiple evolution paths are ready for ${evoMon.speciesName}. Pick the form you want:"
+                        } else {
+                            "Evolve ${evoMon.nickname} (${evoMon.speciesName})?"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(
+                        modifier = Modifier
+                            .height(if (evoOptions.size > 3) 300.dp else 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        evoOptions.forEach { cand ->
+                            val previewMon = remember(evoMon.id, cand.rule.toDex, evoMon.isShiny) {
+                                evoMon.copy(speciesId = cand.rule.toDex, speciesName = cand.targetSpeciesName)
+                            }
+                            val previewSprite = remember(previewMon.speciesId, previewMon.isShiny, state.spritePackVersion, state.theme) {
+                                ParkSpriteRenderer.renderParkSprite(
+                                    context = context,
+                                    pokemon = previewMon,
+                                    outputSizePx = 80,
+                                    lcdMonochrome = state.theme == DisplayTheme.LCD_MONOCHROME
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onEvolveCompanion(evoMon, cand.rule.toDex, cand.rule.requiredItem)
+                                        evoChoiceTarget = null
+                                        pendingBagUseItem = null
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Image(
+                                        bitmap = previewSprite.asImageBitmap(),
+                                        contentDescription = cand.targetSpeciesName,
+                                        filterQuality = FilterQuality.None,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${cand.targetSpeciesName} (#${cand.rule.toDex.toString().padStart(4, '0')})",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = cand.rule.requiredItem?.let {
+                                                "Consumes 1x $it from Bag"
+                                            } ?: "${cand.summary} (No item consumed)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (cand.rule.requiredItem != null) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { evoChoiceTarget = null }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+    }
+
     // Release Confirmation Dialog
     val releaseTarget = releaseConfirmTarget
     if (releaseTarget != null) {
@@ -597,6 +1045,89 @@ fun BoxGridScreen(
                 }
             }
         )
+    }
+
+    // Give / Swap Held Item Dialog
+    val itemTarget = heldItemPickerTarget
+    if (itemTarget != null) {
+        val holdableItems = remember(state.bagItems) {
+            state.bagItems
+                .filter { it.quantity > 0 && ItemCatalog.isHoldable(it.name) }
+                .sortedBy { it.name }
+        }
+        Dialog(onDismissRequest = { heldItemPickerTarget = null }) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Give Held Item to ${itemTarget.nickname}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (holdableItems.isEmpty()) {
+                        Text(
+                            text = "No holdable items in Bag yet. Try Dowsing (3W) on any route!",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .height(280.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            holdableItems.forEach { bagItem ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onGiveHeldItem(itemTarget, bagItem.name)
+                                            heldItemPickerTarget = null
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(bagItem.name, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                text = ItemCatalog.describe(bagItem.name),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "x${bagItem.quantity}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { heldItemPickerTarget = null }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
     }
 
     // Rename Dialog

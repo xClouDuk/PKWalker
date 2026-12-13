@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,6 +68,7 @@ fun WalkerDashboardScreen(
     onToggleWatchFaceDailySteps: (Boolean) -> Unit,
     onSelectSyncPerformanceMode: (SyncPerformanceMode) -> Unit,
     onSelectStepTrackingSource: (StepTrackingSource) -> Unit,
+    onSelectHealthOrigin: (String?) -> Unit,
     onRequestHealthConnectPermission: () -> Unit,
     onSyncHealthConnectNow: () -> Unit,
     onOpenHandheldWalker: () -> Unit,
@@ -158,8 +162,21 @@ fun WalkerDashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Watch Connection", fontWeight = FontWeight.SemiBold)
+                            val connectionText = when {
+                                connectedWatches.isNotEmpty() ->
+                                    "Wear OS Connected: ${connectedWatches.joinToString()}"
+                                state.watchSession.stepTrackingSource == StepTrackingSource.HEALTH_APP &&
+                                    state.detectedHealthConnectSources.isNotEmpty() -> {
+                                    val activeSourceLabel = state.healthConnectOriginFilter?.let { pkg ->
+                                        state.detectedHealthConnectSources[pkg] ?: pkg
+                                    } ?: state.detectedHealthConnectSources.values.joinToString()
+                                    "Step-Only Watch / Tracker via Health Connect: $activeSourceLabel"
+                                }
+                                else ->
+                                    "No Wear OS watch detected (switch Step Source to Health App for non-Wear watches, or use Phone Walker Mode)"
+                            }
                             Text(
-                                text = if (connectedWatches.isEmpty()) "No watch detected via Wear Data Layer" else "Connected: ${connectedWatches.joinToString()}",
+                                text = connectionText,
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -222,7 +239,7 @@ fun WalkerDashboardScreen(
                         Column {
                             Text("Full-Color Pixel Theme", fontWeight = FontWeight.SemiBold)
                             Text(
-                                if (lcdMode) "Currently Authentic 4-Shade LCD" else "Currently Full-Color Capsule",
+                                if (lcdMode) "Currently Authentic 4-Shade LCD" else "Currently Full-Color Edition",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -303,7 +320,10 @@ fun WalkerDashboardScreen(
                         current = state.watchSession.stepTrackingSource,
                         availability = healthConnectAvailability,
                         hasPermission = hasHealthConnectPermission,
+                        detectedSources = state.detectedHealthConnectSources,
+                        selectedOrigin = state.healthConnectOriginFilter,
                         onSelect = onSelectStepTrackingSource,
+                        onSelectOrigin = onSelectHealthOrigin,
                         onRequestPermission = onRequestHealthConnectPermission,
                         onSyncNow = onSyncHealthConnectNow
                     )
@@ -640,6 +660,7 @@ fun SpritesAndSettingsScreen(
     onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
     onSelectSyncPerformanceMode: (SyncPerformanceMode) -> Unit,
     onSelectStepTrackingSource: (StepTrackingSource) -> Unit,
+    onSelectHealthOrigin: (String?) -> Unit,
     onRequestHealthConnectPermission: () -> Unit,
     onSyncHealthConnectNow: () -> Unit,
     onToggleUnlockAllCourses: (Boolean) -> Unit,
@@ -715,7 +736,10 @@ fun SpritesAndSettingsScreen(
                         current = state.watchSession.stepTrackingSource,
                         availability = healthConnectAvailability,
                         hasPermission = hasHealthConnectPermission,
+                        detectedSources = state.detectedHealthConnectSources,
+                        selectedOrigin = state.healthConnectOriginFilter,
                         onSelect = onSelectStepTrackingSource,
+                        onSelectOrigin = onSelectHealthOrigin,
                         onRequestPermission = onRequestHealthConnectPermission,
                         onSyncNow = onSyncHealthConnectNow
                     )
@@ -888,12 +912,16 @@ private fun SyncModeRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StepSourceRow(
     current: StepTrackingSource,
     availability: HealthConnectAvailability,
     hasPermission: Boolean,
+    detectedSources: Map<String, String>,
+    selectedOrigin: String?,
     onSelect: (StepTrackingSource) -> Unit,
+    onSelectOrigin: (String?) -> Unit,
     onRequestPermission: () -> Unit,
     onSyncNow: () -> Unit
 ) {
@@ -908,9 +936,9 @@ private fun StepSourceRow(
                 availability == HealthConnectAvailability.UPDATE_REQUIRED ->
                     "Health App: Health Connect update required on phone to sync filtered Health steps."
                 !hasPermission ->
-                    "Health App: grant Health Connect steps permission to pull Fitbit / Samsung / Google Fit steps."
+                    "Health App: grant Health Connect access to pull steps from Samsung Health, Fitbit, Zepp/Amazfit, Mi Fitness, or Health Sync (Garmin/Huawei)."
                 else ->
-                    "Health App: synced with Health Connect & Watch Health Services (filters arm shakes & prevents double-counting)."
+                    "Health App: pulls steps from Health Connect & Watch Health Services (supports step-only watches via companion apps without needing a watch APK)."
             }
         }
         Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
@@ -940,6 +968,35 @@ private fun StepSourceRow(
                     Text("Grant Health Connect Steps Access")
                 }
             } else {
+                Text(
+                    text = "Health Connect Source Filter",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (detectedSources.isEmpty()) {
+                    Text(
+                        text = "No Health Connect step contributors detected in the last 7 days yet — tap Sync below after walking with your watch or fitness app.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedOrigin == null,
+                            onClick = { onSelectOrigin(null) },
+                            label = { Text("All Sources (Merged)") }
+                        )
+                        detectedSources.forEach { (pkg, label) ->
+                            FilterChip(
+                                selected = selectedOrigin == pkg,
+                                onClick = { onSelectOrigin(pkg) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
                 OutlinedButton(onClick = onSyncNow) {
                     Text("Sync Health Steps Now")
                 }

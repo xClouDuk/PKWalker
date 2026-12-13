@@ -533,6 +533,19 @@ fun RouteBattleScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!playerMon.heldItemName.isNullOrBlank()) {
+                        Text(
+                            text = if (battle.activePlayer.heldItemConsumed) {
+                                "Item: ${playerMon.heldItemName} (used)"
+                            } else {
+                                "Item: ${playerMon.heldItemName}"
+                            },
+                            color = Color(0xFF94A3B8),
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     val playerFrac = (battle.activePlayer.currentHp.toFloat() / battle.activePlayer.maxHp.coerceAtLeast(1)).coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { playerFrac },
@@ -664,7 +677,16 @@ fun RouteBattleScreen(
                 }
 
                 BattleCommandMenu.MOVES -> {
+                    val lockedMove = battle.activePlayer.lockedMoveName
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (lockedMove != null) {
+                            Text(
+                                text = "Choice Locked on $lockedMove (Switch to reset)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         val moves = battle.activePlayer.pokemon.moves.take(4)
                         val rows = moves.chunked(2)
                         rows.forEach { pair ->
@@ -676,8 +698,9 @@ fun RouteBattleScreen(
                                     val moveDef = BattleDataCatalog.findMove(moveName)
                                     val ppLeft = battle.activePlayer.movePps[moveName] ?: (moveDef?.maxPp ?: 15)
                                     val maxPp = moveDef?.maxPp ?: 15
+                                    val moveAllowed = ppLeft > 0 && (lockedMove == null || lockedMove == moveName)
                                     OutlinedButton(
-                                        enabled = ppLeft > 0,
+                                        enabled = moveAllowed,
                                         onClick = {
                                             activeBattle = RouteBattleEngine.executeMove(battle, moveName)
                                             commandMenu = BattleCommandMenu.ROOT

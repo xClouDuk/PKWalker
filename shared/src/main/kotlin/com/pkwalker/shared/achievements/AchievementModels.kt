@@ -7,6 +7,8 @@ enum class AchievementCategory(val label: String) {
     STEPS("Steps"),
     DISCOVERY("Discovery"),
     BOND("Bond"),
+    BATTLES("Battles"),
+    MASTERY("Mastery"),
     TRANSFERS("Transfers"),
     PARK("PKPark"),
     ROUTES("Routes")
@@ -56,7 +58,14 @@ data class AchievementMetrics(
     val giftsReceivedCount: Int = 0,
     val transfersCompletedCount: Int = 0,
     val parkResidentsCount: Int = 0,
-    val unlockedRouteIds: Set<String> = emptySet()
+    val unlockedRouteIds: Set<String> = emptySet(),
+    val routeBattlesWon: Int = 0,
+    val boostedBattlesWon: Int = 0,
+    val battleEncountersTriggered: Int = 0,
+    val highestCompanionLevel: Int = 0,
+    val teamMembersLv60Plus: Int = 0,
+    val teamMembersLv80Plus: Int = 0,
+    val teamMembersLv100: Int = 0
 )
 
 /**
