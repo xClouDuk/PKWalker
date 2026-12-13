@@ -14,6 +14,9 @@
 
 ---
 
+## Discord
+PKWalker has an official Discord Community server now! Join here - https://discord.gg/e2KJ7hWKfa
+
 ## Table of Contents
 
 - [Overview](#overview)
