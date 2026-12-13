@@ -53,7 +53,7 @@ https://github.com/user-attachments/assets/3d9bf759-6331-48c8-a53b-1e4d838bcbe4
 - **3 Permanent Hardware Quick-Launch Buttons:** Tap **`◀ RDR`** (PK Radar, left), **`● BAG`** (Bag, Routes & Config, middle), or **`▶ DWS`** (Dowsing, right) directly on the watch face, with Battery % (top left), Weather (top right), synced PKWalker Stroll/Daily Steps (bottom left), and Watts (bottom right).
 
 ### Watch App (`:wear`)
-- **Low-Power & Health App Step Tracking:** Choose between **Built-in Sensor** (works offline on every phone/watch via hardware `TYPE_STEP_COUNTER`) or **Health App** (pulls filtered steps from **Health Connect** — Samsung Health, Fitbit, Google Fit, Zepp/Amazfit, Mi Fitness, Garmin/Huawei via Health Sync — with automatic contributor detection and per-source origin filtering, plus **Wear OS Health Services** `STEPS_DAILY` on your watch). Switch anytime between **Responsive Sync** and **Battery Saver** sync modes. Converts walking into **Watts** (`20 steps = 1W`) and **XP** (`1 step = 1 XP`, classic 1-level-per-stroll cap with an optional *Uncapped XP Mode*), synced 1:1 with the watch face.
+- **Low-Power & Health App Step Tracking:** Choose between **Built-in Sensor** (works offline on every phone/watch via hardware `TYPE_STEP_COUNTER`) or **Health App** (pulls filtered steps from **Health Connect** - Samsung Health, Fitbit, Google Fit, Zepp/Amazfit, Mi Fitness, Garmin/Huawei via Health Sync - with automatic contributor detection and per-source origin filtering, plus **Wear OS Health Services** `STEPS_DAILY` on your watch). Switch anytime between **Responsive Sync** and **Battery Saver** sync modes. Converts walking into **Watts** (`20 steps = 1W`) and **XP** (`1 step = 1 XP`, classic 1-level-per-stroll cap with an optional *Uncapped XP Mode*), synced 1:1 with the watch face.
 - **PK Radar (`10W`):** Encounter and battle wild visitors (`Hit`, `Evade`, `Catch`) with segmented retro HP bars and animated 2-frame sprites (up to 3 visitors per stroll).
 - **Dowsing Machine (`3W`):** Search 6 grass patches with 2 tries and `"It's near!"` / `"It's far away..."` proximity hints (up to 3 items per stroll).
 - **Hourly Wake Gift & Bored System:** On wake/open (once every 60 minutes, 40% trigger chance), partners gift items from index `0..8` of the active route's 10-item table based on hourly steps (`>= 500`), award `+50W` if holding 3 items, share friendship-scaled Watts (`10W–50W`), or give a bored comment after an hour with `< 50` steps.
@@ -68,7 +68,7 @@ https://github.com/user-attachments/assets/3d9bf759-6331-48c8-a53b-1e4d838bcbe4
 - **National Index Box Grid, Bag, Evolutions & Legal Move Swapper:** Displays stored companions in National Index order alongside your **Item Bag**. Tapping any companion opens IVs, EVs, Nature, Ability, steps walked, Friendship, **Give / Take Held Item**, eligible **Evolutions** (level, steps-boosted friendship, real-time Day/Night, real-world Weather, and Evolution Stones), **Rename**, **3v3 Team** assignment, and a Gen IX / latest legal level-up Move Swapper.
 - **3v3 Route Battles:** Assemble a 3-companion team from your Box and challenge route-scaled trainers in **Free Entry (50% XP, 0W)** or **Watt-Boosted Battle (15W entry, 100% XP, 3-8W return on win, bonus Handheld encounter chance with 1% shiny rate)** with live **Held Item** effects (*Quick Claw*, *Oran/Sitrus Berries*, *Leftovers*, *Choice Band/Specs/Scarf*, *Focus Sash*, etc.), 100% procedural Canvas battle animations, and strict **Moves / Switch** controls.
 - **PKPark:** Display up to **30** Box companions in 4 selectable pixel-art habitats (*Sunlit Commons*, *Lakeside Pond*, *Autumn Woods*, *Starlit Clearing*) with wandering 2-frame sprites, thought bubbles, and an interactive **Field Journal**.
-- **Awards / Achievements Hub:** Tracks steps, Watts, discovery (`Caught Something Rare`, `Caught Something Legendary`, `Sparkling Find`), companion hours (`5h / 10h / 50h / 100h`), Route Battle & Watt-Boosted victories, companion level milestones (`Lv.60 / 80 / 100`), full 3v3 squad level milestones (`Lv.60+ / 80+ / 100`), first transfer, PKPark curator, and every Watt-gated route unlock across watch and phone—structured for future retroactive Google Play Games syncing.
+- **Awards / Achievements Hub:** Tracks steps, Watts, discovery (`Caught Something Rare`, `Caught Something Legendary`, `Sparkling Find`), companion hours (`5h / 10h / 50h / 100h`), Route Battle & Watt-Boosted victories, companion level milestones (`Lv.60 / 80 / 100`), full 3v3 squad level milestones (`Lv.60+ / 80+ / 100`), first transfer, PKPark curator, and every Watt-gated route unlock across watch and phone-structured for future retroactive Google Play Games syncing.
 - **GitHub Update Checker:** Checks `xClouDuk/PKWalker` GitHub Releases automatically on launch (toggleable) and manually via **Settings -> Check for Updates**, with direct phone APK installation for standalone users and keep-in-sync guidance for paired watch setups.
 
 ---
@@ -111,9 +111,9 @@ flowchart LR
 ## Installation (GitHub Releases)
 
 Download the APKs for your setup from the latest **GitHub Release**:
-1. **`PKWalker-vX.Y.Z-phone.apk`** — Android Phone / Foldable app *(works standalone with Phone Walker Mode or paired with a watch)*.
-2. **`PKWalker-vX.Y.Z-watch-app.apk`** — Wear OS 5+ watch app & complication providers *(optional if using Phone Walker standalone)*.
-3. **`PKWalker-vX.Y.Z-watch-face.apk`** — Wear OS 5+ Watch Face Format v2 watch face *(optional)*.
+1. **`PKWalker-vX.Y.Z-phone.apk`** - Android Phone / Foldable app *(works standalone with Phone Walker Mode or paired with a watch)*.
+2. **`PKWalker-vX.Y.Z-watch-app.apk`** - Wear OS 5+ watch app & complication providers *(optional if using Phone Walker standalone)*.
+3. **`PKWalker-vX.Y.Z-watch-face.apk`** - Wear OS 5+ Watch Face Format v2 watch face *(optional)*.
 
 ### 1. Phone Installation (No PC / ADB Needed)
 1. Download `PKWalker-v1.3.1-phone.apk` directly on your Android phone.
@@ -143,11 +143,11 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 #### Step C: Install Both Watch APKs (Choose Option 1 or Option 2)
 
 <details open>
-<summary><strong>Option 1 (Easiest): Install Straight From Your Android Phone — No PC Required</strong></summary>
+<summary><strong>Option 1 (Easiest): Install Straight From Your Android Phone - No PC Required</strong></summary>
 
 1. Download `PKWalker-v1.3.1-watch-app.apk` and `PKWalker-v1.3.1-watch-face.apk` onto your phone.
 2. Install **[Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2)** (free on Google Play) on your phone.
-3. On your watch's **Wireless debugging** screen, tap **Pair new device** — it will show an **IP address & port** (for example `192.168.1.42:41234`) and a **6-digit pairing code**.
+3. On your watch's **Wireless debugging** screen, tap **Pair new device** - it will show an **IP address & port** (for example `192.168.1.42:41234`) and a **6-digit pairing code**.
 4. Open **Wear Installer 2** on your phone -> tap **Settings / Pair** and enter that IP address, port, and 6-digit code *(one-time setup)*.
 5. Open the **Custom APK** tab in **Wear Installer 2**, pick `PKWalker-v1.3.1-watch-app.apk`, and tap **Install**.
 6. Repeat for `PKWalker-v1.3.1-watch-face.apk`.
@@ -183,7 +183,7 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 2. **Select the Watch Face:** Long-press your current watch face -> swipe right -> tap **Add watch face** -> scroll to **Downloaded** -> select **PKWalker** *(tap **Customize** anytime to switch between Full-Color Edition and 4-Shade LCD)*.
 3. **Allow Step Counting:** Open **PKWalker** once from your watch's app drawer and tap **Allow** when asked for Physical activity / Sensors.
 
-> **Upgrading from an earlier version?** Install the latest APKs right over your existing installs (`-r` / Android update prompt) without uninstalling — your Box companions, items, PKPark residents, and Awards are preserved.
+> **Upgrading from an earlier version?** Install the latest APKs right over your existing installs (`-r` / Android update prompt) without uninstalling - your Box companions, items, PKPark residents, and Awards are preserved.
 
 ---
 
@@ -206,14 +206,14 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 
 > **Security Note:** Only download PKForge from the official open-source GitHub repository: **[sofianeelhor/PKForge](https://github.com/sofianeelhor/PKForge)**. Avoid unofficial mirror sites.
 
-- **PKForge Interop:** Export `.pk4`–`.pk9` files, PKSM `.bnk` banks, or Showdown pastes from PKForge and open/share/paste them into **PKWalker -> Transfers**. Full stats (IVs, EVs, Nature, Ability, OT, Moves) synthesize cleanly into `.pk9` / `.pk7` binaries on export — remember to verify legality if you swapped moves inside PKWalker.
+- **PKForge Interop:** Export `.pk4`–`.pk9` files, PKSM `.bnk` banks, or Showdown pastes from PKForge and open/share/paste them into **PKWalker -> Transfers**. Full stats (IVs, EVs, Nature, Ability, OT, Moves) synthesize cleanly into `.pk9` / `.pk7` binaries on export - remember to verify legality if you swapped moves inside PKWalker.
 - **Console Wi-Fi Bridge:** Connect your phone and modded 3DS/DSi/Switch to the same Wi-Fi network, launch **FTPD** on the console, choose the matching preset in **Transfers**, enter the console IP, and pull/push files with automatic timestamped `.bak` backups.
 
 ---
 
 ## Custom Sprite Packs
 
-PKWalker ships with built-in procedural retro pixel sprites so no copyrighted game assets are distributed. You can import your own PNG or ZIP sprite pack (supporting both normal `0025.png` and shiny `0025_shiny.png`, `#0001..#1025`) or clear all custom sprites anytime in **Settings**—see [docs/SPRITE_PACKS.md](docs/SPRITE_PACKS.md) for full details.
+PKWalker ships with built-in procedural retro pixel sprites so no copyrighted game assets are distributed. You can import your own PNG or ZIP sprite pack (supporting both normal `0025.png` and shiny `0025_shiny.png`, `#0001..#1025`) or clear all custom sprites anytime in **Settings**-see [docs/SPRITE_PACKS.md](docs/SPRITE_PACKS.md) for full details.
 
 ---
 
