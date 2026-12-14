@@ -30,6 +30,7 @@ import com.pkwalker.wear.sensors.HealthServicesStepTracker
 import com.pkwalker.wear.sensors.WatchHardwareStepReader
 import com.pkwalker.wear.sync.WearDataLayerClient
 import com.pkwalker.wear.ui.theme.PkWalkerWearTheme
+import com.pkwalker.wear.update.WatchApkInstaller
 import kotlinx.coroutines.launch
 
 enum class WearRoute {
@@ -98,6 +99,10 @@ class MainActivity : ComponentActivity() {
             var radarError by remember { mutableStateOf<String?>(null) }
             var dowsingState by remember { mutableStateOf<DowsingState?>(null) }
             var dowsingError by remember { mutableStateOf<String?>(null) }
+
+            LaunchedEffect(Unit) {
+                syncClient.pushVersionInfoToPhone(WatchApkInstaller.collectVersionInfo(applicationContext))
+            }
 
             LaunchedEffect(session.stepTrackingSource) {
                 if (session.stepTrackingSource == StepTrackingSource.HEALTH_APP) {

@@ -7,6 +7,8 @@ import com.pkwalker.shared.model.StrollSession
 import com.pkwalker.shared.sync.AchievementSyncPayload
 import com.pkwalker.shared.sync.PkWalkerJson
 import com.pkwalker.shared.sync.ReturnStrollPayload
+import com.pkwalker.shared.sync.WatchUpdateStatusPayload
+import com.pkwalker.shared.sync.WatchVersionInfo
 import com.pkwalker.shared.sync.WearSyncContract
 import kotlinx.coroutines.tasks.await
 
@@ -57,5 +59,32 @@ class WearDataLayerClient(private val context: Context) {
             }
         }
         return true
+    }
+
+    suspend fun pushVersionInfoToPhone(info: WatchVersionInfo) {
+        val encoded = PkWalkerJson.encode(info)
+        val req = PutDataMapRequest.create(WearSyncContract.PATH_VERSION_INFO).apply {
+            dataMap.putString(WearSyncContract.KEY_PAYLOAD_JSON, encoded)
+            dataMap.putLong(WearSyncContract.KEY_TIMESTAMP, System.currentTimeMillis())
+        }.asPutDataRequest().setUrgent()
+        runCatching { dataClient.putDataItem(req).await() }
+
+        runCatching {
+            val nodes = nodeClient.connectedNodes.await()
+            val bytes = encoded.encodeToByteArray()
+            nodes.forEach { node ->
+                messageClient.sendMessage(node.id, WearSyncContract.PATH_VERSION_INFO, bytes).await()
+            }
+        }
+    }
+
+    suspend fun sendUpdateStatusToPhone(status: WatchUpdateStatusPayload) {
+        runCatching {
+            val nodes = nodeClient.connectedNodes.await()
+            val bytes = PkWalkerJson.encode(status).encodeToByteArray()
+            nodes.forEach { node ->
+                messageClient.sendMessage(node.id, WearSyncContract.PATH_UPDATE_STATUS, bytes).await()
+            }
+        }
     }
 }

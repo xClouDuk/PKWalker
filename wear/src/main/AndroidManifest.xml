@@ -7,6 +7,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <queries>
+        <package android:name="com.pkwalker.watchface" />
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -168,12 +173,17 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
                 <data
                     android:host="*"
                     android:pathPrefix="/pkwalker"
                     android:scheme="wear" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".update.WatchInstallResultReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".sensors.WatchBootAndUpdateReceiver"

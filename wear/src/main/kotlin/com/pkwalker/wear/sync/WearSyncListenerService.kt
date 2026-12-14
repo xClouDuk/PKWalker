@@ -1,5 +1,6 @@
 package com.pkwalker.wear.sync
 
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -10,11 +11,14 @@ import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.PkWalkerJson
 import com.pkwalker.shared.sync.SendPokemonCommand
+import com.pkwalker.shared.sync.WatchUpdateStatusPayload
 import com.pkwalker.shared.sync.WearSyncContract
 import com.pkwalker.wear.complication.ComplicationRefreshHelper
 import com.pkwalker.wear.data.WearSessionRepository
 import com.pkwalker.wear.graphics.PixelSpriteRenderer
 import com.pkwalker.wear.sensors.WatchHardwareStepReader
+import com.pkwalker.wear.update.WatchApkInstaller
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,6 +70,11 @@ class WearSyncListenerService : WearableListenerService() {
                         minReadIntervalMs = 0L
                     )
                     syncClient.pushSessionToPhone(res.session, urgent = true)
+                    syncClient.pushVersionInfoToPhone(WatchApkInstaller.collectVersionInfo(applicationContext))
+                }
+                WearSyncContract.PATH_VERSION_INFO -> {
+                    val syncClient = WearDataLayerClient(applicationContext)
+                    syncClient.pushVersionInfoToPhone(WatchApkInstaller.collectVersionInfo(applicationContext))
                 }
             }
         }
@@ -134,6 +143,52 @@ class WearSyncListenerService : WearableListenerService() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        val path = channel.path
+        val targetInfo = when (path) {
+            WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_APP -> "watch_app.apk" to "Watch App"
+            WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_FACE -> "watch_face.apk" to "Watch Face"
+            else -> return
+        }
+        val (fileName, targetLabel) = targetInfo
+        val channelClient = Wearable.getChannelClient(applicationContext)
+        val syncClient = WearDataLayerClient(applicationContext)
+        scope.launch {
+            syncClient.sendUpdateStatusToPhone(
+                WatchUpdateStatusPayload(
+                    target = targetLabel,
+                    state = "RECEIVING",
+                    message = "Receiving $targetLabel APK from phone...",
+                    timestampEpochMs = System.currentTimeMillis()
+                )
+            )
+            val updatesDir = File(cacheDir, "incoming_updates").apply { mkdirs() }
+            val outFile = File(updatesDir, fileName)
+            val downloadResult = runCatching {
+                channelClient.getInputStream(channel).await().use { input ->
+                    outFile.outputStream().use { out ->
+                        val copied = input.copyTo(out)
+                        if (copied <= 0L) error("Received empty APK file")
+                    }
+                }
+            }
+            runCatching { channelClient.close(channel).await() }
+            if (downloadResult.isFailure) {
+                syncClient.sendUpdateStatusToPhone(
+                    WatchUpdateStatusPayload(
+                        target = targetLabel,
+                        state = "FAILED",
+                        message = downloadResult.exceptionOrNull()?.message ?: "Failed receiving APK.",
+                        timestampEpochMs = System.currentTimeMillis()
+                    )
+                )
+                return@launch
+            }
+            val installStatus = WatchApkInstaller.installReceivedApk(applicationContext, outFile, targetLabel)
+            syncClient.sendUpdateStatusToPhone(installStatus)
         }
     }
 }

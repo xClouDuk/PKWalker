@@ -8,6 +8,15 @@ import com.pkwalker.shared.model.CourseItemDrop
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.SpeciesMetadata
 
+data class SpeciesRouteSpot(
+    val courseId: String,
+    val courseName: String,
+    val regionTag: String,
+    val minSteps: Int,
+    val level: Int,
+    val minWattsToUnlock: Int
+)
+
 object CourseCatalog {
 
     private fun enc(speciesId: Int, minSteps: Int, level: Int, weight: Int = 15) =
@@ -978,6 +987,29 @@ object CourseCatalog {
      */
     fun effectiveWildPool(course: Course): List<CourseEncounter> =
         expandedPoolsByCourseId[course.id] ?: course.wildPool
+
+    private val habitatsByDex: Map<Int, List<SpeciesRouteSpot>> by lazy {
+        val map = LinkedHashMap<Int, MutableList<SpeciesRouteSpot>>()
+        allCourses.forEach { course ->
+            effectiveWildPool(course).forEach { enc ->
+                val list = map.getOrPut(enc.speciesId) { mutableListOf() }
+                list += SpeciesRouteSpot(
+                    courseId = course.id,
+                    courseName = course.name,
+                    regionTag = course.regionTag,
+                    minSteps = enc.minSteps,
+                    level = enc.level,
+                    minWattsToUnlock = course.minWattsToUnlock
+                )
+            }
+        }
+        map.mapValues { (_, spots) ->
+            spots.sortedWith(compareBy<SpeciesRouteSpot> { it.minWattsToUnlock }.thenBy { it.minSteps }.thenBy { it.courseName })
+        }
+    }
+
+    fun habitatsForSpecies(dexNumber: Int): List<SpeciesRouteSpot> =
+        habitatsByDex[dexNumber].orEmpty()
 
     private fun buildExpandedPools(): Map<String, List<CourseEncounter>> {
         val byRoute = allCourses.associate { course ->

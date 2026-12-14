@@ -25,6 +25,10 @@ object WearSyncContract {
     const val PATH_SPRITE_PACK_PREFIX = "/pkwalker/sprite_pack/"
     const val PATH_SPRITE_CLEAR = "/pkwalker/sprite_clear"
     const val PATH_REQUEST_SYNC = "/pkwalker/request_sync"
+    const val PATH_VERSION_INFO = "/pkwalker/version_info"
+    const val PATH_UPDATE_CHANNEL_WATCH_APP = "/pkwalker/update/watch_app"
+    const val PATH_UPDATE_CHANNEL_WATCH_FACE = "/pkwalker/update/watch_face"
+    const val PATH_UPDATE_STATUS = "/pkwalker/update/status"
 
     const val KEY_PAYLOAD_JSON = "payload_json"
     const val KEY_THEME_NAME = "theme_name"
@@ -61,6 +65,23 @@ data class ReturnStrollPayload(
     val stepsWalked: Int,
     val xpApplied: Long,
     val wattsRemaining: Int
+)
+
+@Serializable
+data class WatchVersionInfo(
+    val watchAppVersionName: String,
+    val watchAppVersionCode: Int,
+    val watchFaceVersionName: String? = null,
+    val watchFaceVersionCode: Int = 0,
+    val reportedAtEpochMs: Long = 0L
+)
+
+@Serializable
+data class WatchUpdateStatusPayload(
+    val target: String,
+    val state: String,
+    val message: String,
+    val timestampEpochMs: Long = 0L
 )
 
 object PkWalkerJson {

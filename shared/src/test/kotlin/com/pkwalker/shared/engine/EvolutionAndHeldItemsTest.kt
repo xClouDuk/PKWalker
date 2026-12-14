@@ -4,6 +4,7 @@ import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.catalog.EvolutionCatalog
 import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.catalog.NationalDexCatalog
+import com.pkwalker.shared.catalog.PkDexEntryCatalog
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.model.WeatherCondition
@@ -92,6 +93,28 @@ class EvolutionAndHeldItemsTest {
         assertTrue(ItemCatalog.isUsableFromBag("Link Cord"))
         assertFalse(ItemCatalog.isUsableFromBag("Leftovers"))
         assertFalse(ItemCatalog.isUsableFromBag("Oran Berry"))
+    }
+
+    @Test
+    fun `pkdex entries and habitats cover all 1025 species including mudkip cleanly`() {
+        val mudkipSpots = CourseCatalog.habitatsForSpecies(258).map { it.courseName }
+        assertTrue("Horizon Crossing" in mudkipSpots)
+        assertTrue("Tropic Sands" in mudkipSpots)
+
+        val mudkipEntry = PkDexEntryCatalog.entryFor(258)
+        assertEquals("Mudkip", mudkipEntry.speciesName)
+        assertTrue(mudkipEntry.fieldNotes.isNotBlank())
+        assertTrue(mudkipEntry.evolvesTo.any { it.first == 259 })
+
+        val gen1Only = (1..151).toSet()
+        assertEquals(1, PkDexEntryCatalog.completedGenerationsCount(gen1Only))
+
+        NationalDexCatalog.allSpecies().forEach { meta ->
+            val habitats = CourseCatalog.habitatsForSpecies(meta.dexNumber)
+            assertTrue("Missing habitat for #${meta.dexNumber} ${meta.name}", habitats.isNotEmpty())
+            val entry = PkDexEntryCatalog.entryFor(meta.dexNumber)
+            assertTrue(entry.fieldNotes.isNotBlank())
+        }
     }
 
     @Test

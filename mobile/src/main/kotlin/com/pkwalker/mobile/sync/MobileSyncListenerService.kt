@@ -9,6 +9,8 @@ import com.pkwalker.mobile.data.CompanionRepository
 import com.pkwalker.shared.sync.AchievementSyncPayload
 import com.pkwalker.shared.sync.PkWalkerJson
 import com.pkwalker.shared.sync.ReturnStrollPayload
+import com.pkwalker.shared.sync.WatchUpdateStatusPayload
+import com.pkwalker.shared.sync.WatchVersionInfo
 import com.pkwalker.shared.sync.WearSyncContract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,18 @@ class MobileSyncListenerService : WearableListenerService() {
                 }.getOrNull() ?: return
                 scope.launch { repo.mergeWatchAchievements(payload) }
             }
+            WearSyncContract.PATH_VERSION_INFO -> {
+                val info = runCatching {
+                    PkWalkerJson.decode<WatchVersionInfo>(messageEvent.data.decodeToString())
+                }.getOrNull() ?: return
+                scope.launch { repo.recordWatchVersionInfo(info) }
+            }
+            WearSyncContract.PATH_UPDATE_STATUS -> {
+                val status = runCatching {
+                    PkWalkerJson.decode<WatchUpdateStatusPayload>(messageEvent.data.decodeToString())
+                }.getOrNull() ?: return
+                scope.launch { repo.recordWatchUpdateStatus(status) }
+            }
         }
     }
 
@@ -53,6 +67,10 @@ class MobileSyncListenerService : WearableListenerService() {
                 WearSyncContract.PATH_ACHIEVEMENTS_SYNC -> {
                     val payload = runCatching { PkWalkerJson.decode<AchievementSyncPayload>(json) }.getOrNull() ?: return@forEach
                     scope.launch { repo.mergeWatchAchievements(payload) }
+                }
+                WearSyncContract.PATH_VERSION_INFO -> {
+                    val info = runCatching { PkWalkerJson.decode<WatchVersionInfo>(json) }.getOrNull() ?: return@forEach
+                    scope.launch { repo.recordWatchVersionInfo(info) }
                 }
             }
         }

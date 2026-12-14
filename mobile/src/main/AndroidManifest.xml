@@ -121,6 +121,10 @@
                 android:resource="@xml/pkwalker_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".update.PhoneInstallResultReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

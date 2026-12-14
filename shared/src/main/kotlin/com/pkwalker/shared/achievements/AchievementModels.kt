@@ -65,7 +65,13 @@ data class AchievementMetrics(
     val highestCompanionLevel: Int = 0,
     val teamMembersLv60Plus: Int = 0,
     val teamMembersLv80Plus: Int = 0,
-    val teamMembersLv100: Int = 0
+    val teamMembersLv100: Int = 0,
+    val evolutionsCompleted: Int = 0,
+    val finalStageEvolutionsCompleted: Int = 0,
+    val friendshipEvolutionsCompleted: Int = 0,
+    val itemEvolutionsCompleted: Int = 0,
+    val pkDexDiscoveredCount: Int = 0,
+    val pkDexCompletedGenerations: Int = 0
 )
 
 /**

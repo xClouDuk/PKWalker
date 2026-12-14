@@ -29,12 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,6 +83,7 @@ import com.pkwalker.mobile.transfer.ConsoleFtpTransferBackend
 import com.pkwalker.mobile.transfer.PkForgeInteropManager
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
 import com.pkwalker.mobile.transfer.SysBotBaseClient
+import com.pkwalker.mobile.update.BundledWatchApkHelper
 import com.pkwalker.mobile.update.GitHubUpdateChecker
 import com.pkwalker.mobile.update.ReleaseInfo
 import com.pkwalker.mobile.update.UpdateCheckResult
@@ -101,6 +105,7 @@ import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.SendPokemonCommand
+import com.pkwalker.shared.sync.WearSyncContract
 import com.pkwalker.shared.transfer.ShowdownCodec
 import com.pkwalker.shared.update.AppVersionComparator
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +120,7 @@ private enum class MobileTab(val label: String, val icon: ImageVector, val showI
     BATTLES("Battles", Icons.Filled.SportsEsports),
     PARK("PKPark", Icons.Filled.Park),
     TRANSFERS("Transfers", Icons.Filled.SwapHoriz),
+    PKDEX("PKDex", Icons.Filled.MenuBook, showInBottomBar = false),
     AWARDS("Awards", Icons.Filled.EmojiEvents, showInBottomBar = false),
     SETTINGS("Settings", Icons.Filled.Settings, showInBottomBar = false)
 }
@@ -311,6 +317,10 @@ class MainActivity : ComponentActivity() {
             var updateStatusText by remember { mutableStateOf<String?>(null) }
             var availableUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
             var showUpdateDialog by remember { mutableStateOf(false) }
+            var showWatchUpdateDialog by remember { mutableStateOf(false) }
+            var watchPushBusy by remember { mutableStateOf(false) }
+            val hasBundledWatchApks = remember { BundledWatchApkHelper.hasBundledWatchApks(applicationContext) }
+            var dismissedMismatchWarning by remember { mutableStateOf(false) }
             var healthConnectAvailability by remember {
                 mutableStateOf(HealthConnectStepClient.getAvailability(applicationContext))
             }
@@ -363,12 +373,46 @@ class MainActivity : ComponentActivity() {
                 }
                 val snapshot = repository.current()
                 val elapsed = System.currentTimeMillis() - snapshot.lastUpdateCheckEpochMs
-                if (snapshot.autoCheckUpdates && elapsed >= 12L * 3600_000L) {
+                if (snapshot.autoCheckUpdates && (elapsed >= 12L * 3600_000L || snapshot.optInAutoUpdate)) {
                     when (val res = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)) {
                         is UpdateCheckResult.UpdateAvailable -> {
                             availableUpdate = res.release
-                            updateStatusText = "Update available: ${AppVersionComparator.normalizeDisplayVersion(res.release.tagName)}"
+                            val displayTag = AppVersionComparator.normalizeDisplayVersion(res.release.tagName)
+                            updateStatusText = "Update available: $displayTag"
                             repository.recordUpdateCheck(res.release.tagName)
+                            if (snapshot.optInAutoUpdate && res.release.phoneApkUrl != null &&
+                                (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
+                            ) {
+                                repository.update {
+                                    it.copy(lastStatusBanner = "Auto-updating PKWalker to $displayTag via DownloadManager...")
+                                }
+                                updateDownloadBusy = true
+                                updateChecker.downloadPhoneApk(applicationContext, res.release.phoneApkUrl, res.release.tagName)
+                                    .onSuccess { file ->
+                                        updateChecker.installApkWithPackageInstaller(applicationContext, file)
+                                            .onFailure {
+                                                startActivity(updateChecker.createInstallIntent(applicationContext, file))
+                                            }
+                                    }
+                                    .onFailure { showUpdateDialog = true }
+                                if (snapshot.optInPushWatchUpdates && connectedWatches.isNotEmpty()) {
+                                    res.release.watchAppApkUrl?.let { url ->
+                                        updateChecker.downloadApkViaDownloadManager(
+                                            applicationContext, url, "PKWalker-${res.release.tagName}-watch-app.apk", "Watch App Update"
+                                        ).onSuccess { file ->
+                                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_APP, file)
+                                        }
+                                    }
+                                    res.release.watchFaceApkUrl?.let { url ->
+                                        updateChecker.downloadApkViaDownloadManager(
+                                            applicationContext, url, "PKWalker-${res.release.tagName}-watch-face.apk", "Watch Face Update"
+                                        ).onSuccess { file ->
+                                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_FACE, file)
+                                        }
+                                    }
+                                }
+                                updateDownloadBusy = false
+                            }
                         }
                         is UpdateCheckResult.UpToDate -> {
                             updateStatusText = "Up to date (v${BuildConfig.VERSION_NAME})"
@@ -430,6 +474,7 @@ class MainActivity : ComponentActivity() {
                 val names = syncClient.getConnectedWatchNames()
                 connectedWatches = names
                 if (names.isNotEmpty()) {
+                    syncClient.requestWatchVersionInfo()
                     if (state.watchSession.syncPerformanceMode == SyncPerformanceMode.BALANCED_RESPONSIVE) {
                         syncClient.requestWatchSync()
                     }
@@ -549,6 +594,84 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val pushBundledWatchTarget: (Boolean) -> Unit = { isWatchFace ->
+                scope.launch {
+                    watchPushBusy = true
+                    val label = if (isWatchFace) "Watch Face" else "Watch App"
+                    val assetPath = if (isWatchFace) BundledWatchApkHelper.ASSET_WATCH_FACE else BundledWatchApkHelper.ASSET_WATCH_APP
+                    val outName = if (isWatchFace) BundledWatchApkHelper.WATCH_FACE_FILE else BundledWatchApkHelper.WATCH_APP_FILE
+                    val channelPath = if (isWatchFace) WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_FACE else WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_APP
+
+                    repository.update {
+                        it.copy(lastStatusBanner = "Preparing bundled $label v${BuildConfig.VERSION_NAME} for watch push...")
+                    }
+                    val fileResult = BundledWatchApkHelper.extractBundledApk(applicationContext, assetPath, outName)
+                    fileResult.onSuccess { file ->
+                        repository.update {
+                            it.copy(lastStatusBanner = "Streaming $label (${file.length() / 1024} KB) to watch via Wear Data Layer...")
+                        }
+                        syncClient.sendApkToWatchViaChannel(channelPath, file)
+                            .onSuccess {
+                                repository.update {
+                                    it.copy(lastStatusBanner = "Sent $label v${BuildConfig.VERSION_NAME} to watch! Tap Update on your watch screen if prompted.")
+                                }
+                            }
+                            .onFailure { err ->
+                                repository.update {
+                                    it.copy(lastStatusBanner = "$label push failed: ${err.message}")
+                                }
+                            }
+                    }.onFailure { err ->
+                        repository.update {
+                            it.copy(lastStatusBanner = "Bundled $label unavailable: ${err.message}")
+                        }
+                    }
+                    watchPushBusy = false
+                }
+            }
+
+            val pushWatchUpdateApks: (ReleaseInfo) -> Unit = { release ->
+                scope.launch {
+                    updateDownloadBusy = true
+                    val tag = AppVersionComparator.normalizeDisplayVersion(release.tagName)
+                    repository.update {
+                        it.copy(lastStatusBanner = "Downloading Watch App & Face ($tag) to push via Wear Data Layer...")
+                    }
+                    var pushed = 0
+                    release.watchAppApkUrl?.let { url ->
+                        updateChecker.downloadApkViaDownloadManager(
+                            applicationContext, url, "PKWalker-$tag-watch-app.apk", "PKWalker Watch App $tag"
+                        ).onSuccess { file ->
+                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_APP, file)
+                                .onSuccess { pushed++ }
+                                .onFailure { err ->
+                                    repository.update { it.copy(lastStatusBanner = "Watch App push failed: ${err.message}") }
+                                }
+                        }
+                    }
+                    release.watchFaceApkUrl?.let { url ->
+                        updateChecker.downloadApkViaDownloadManager(
+                            applicationContext, url, "PKWalker-$tag-watch-face.apk", "PKWalker Watch Face $tag"
+                        ).onSuccess { file ->
+                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_FACE, file)
+                                .onSuccess { pushed++ }
+                                .onFailure { err ->
+                                    repository.update { it.copy(lastStatusBanner = "Watch Face push failed: ${err.message}") }
+                                }
+                        }
+                    }
+                    if (pushed > 0) {
+                        showUpdateDialog = false
+                        repository.update {
+                            it.copy(lastStatusBanner = "Sent $pushed APK(s) to watch! Confirm installation on your watch screen.")
+                        }
+                    } else if (release.watchAppApkUrl == null && release.watchFaceApkUrl == null) {
+                        openReleasesBrowser(release.htmlUrl)
+                    }
+                    updateDownloadBusy = false
+                }
+            }
+
             val downloadAndInstallPhoneUpdate: (ReleaseInfo) -> Unit = { release ->
                 val apkUrl = release.phoneApkUrl
                 if (apkUrl.isNullOrBlank()) {
@@ -571,15 +694,18 @@ class MainActivity : ComponentActivity() {
                     scope.launch {
                         updateDownloadBusy = true
                         repository.update {
-                            it.copy(lastStatusBanner = "Downloading ${AppVersionComparator.normalizeDisplayVersion(release.tagName)} phone APK...")
+                            it.copy(lastStatusBanner = "Downloading ${AppVersionComparator.normalizeDisplayVersion(release.tagName)} phone APK via DownloadManager...")
                         }
                         updateChecker.downloadPhoneApk(applicationContext, apkUrl, release.tagName)
                             .onSuccess { file ->
                                 showUpdateDialog = false
                                 repository.update {
-                                    it.copy(lastStatusBanner = "Launching installer for ${file.name}...")
+                                    it.copy(lastStatusBanner = "Launching PackageInstaller for ${file.name}...")
                                 }
-                                startActivity(updateChecker.createInstallIntent(applicationContext, file))
+                                updateChecker.installApkWithPackageInstaller(applicationContext, file)
+                                    .onFailure {
+                                        startActivity(updateChecker.createInstallIntent(applicationContext, file))
+                                    }
                             }
                             .onFailure { err ->
                                 repository.update {
@@ -609,11 +735,38 @@ class MainActivity : ComponentActivity() {
                             TopAppBar(
                                 title = { Text("PKWalker Companion") },
                                 actions = {
+                                    IconButton(onClick = { activeTab = MobileTab.PKDEX }) {
+                                        Icon(
+                                            Icons.Filled.MenuBook,
+                                            contentDescription = "PKDex",
+                                            tint = if (activeTab == MobileTab.PKDEX) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    }
                                     IconButton(onClick = { activeTab = MobileTab.AWARDS }) {
-                                        Icon(Icons.Filled.EmojiEvents, contentDescription = "Achievements")
+                                        Icon(
+                                            Icons.Filled.EmojiEvents,
+                                            contentDescription = "Achievements",
+                                            tint = if (activeTab == MobileTab.AWARDS) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
                                     }
                                     IconButton(onClick = { activeTab = MobileTab.SETTINGS }) {
-                                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                        Icon(
+                                            Icons.Filled.Settings,
+                                            contentDescription = "Settings",
+                                            tint = if (activeTab == MobileTab.SETTINGS) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
                                     }
                                 }
                             )
@@ -661,6 +814,67 @@ class MainActivity : ComponentActivity() {
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
+                                }
+
+                                val watchMismatchMessage: String? = remember(
+                                    connectedWatches,
+                                    state.watchVersionInfo,
+                                    state.watchLastContactEpochMs
+                                ) {
+                                    if (connectedWatches.isEmpty()) return@remember null
+                                    val phoneVer = AppVersionComparator.normalizeDisplayVersion(BuildConfig.VERSION_NAME)
+                                    val wInfo = state.watchVersionInfo
+                                    when {
+                                        wInfo != null -> {
+                                            val wApp = AppVersionComparator.normalizeDisplayVersion(wInfo.watchAppVersionName)
+                                            val wFace = wInfo.watchFaceVersionName?.let {
+                                                AppVersionComparator.normalizeDisplayVersion(it)
+                                            }
+                                            val appMismatch = wApp != phoneVer
+                                            val faceMismatch = wFace != null && wFace != phoneVer
+                                            if (!appMismatch && !faceMismatch) {
+                                                null
+                                            } else {
+                                                "Version mismatch: Phone $phoneVer vs Watch App $wApp" +
+                                                    (wFace?.let { " / Watch Face $it" } ?: "") +
+                                                    ". Core features remain compatible, but updating your Watch App & Watch Face soon is recommended to avoid untested sync bugs."
+                                            }
+                                        }
+                                        state.watchLastContactEpochMs > 0L ->
+                                            "Version mismatch: Phone is $phoneVer while your paired watch appears to be on an older build (v1.3.1 or earlier). Core features keep working, but updating your Watch App & Watch Face soon is recommended."
+                                        else -> null
+                                    }
+                                }
+                                if (watchMismatchMessage != null && !dismissedMismatchWarning) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = watchMismatchMessage,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End
+                                            ) {
+                                                TextButton(onClick = { showWatchUpdateDialog = true }) {
+                                                    Text("Update Watch")
+                                                }
+                                                TextButton(onClick = { dismissedMismatchWarning = true }) {
+                                                    Text("Dismiss")
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 val pendingBannerRelease = availableUpdate
@@ -1117,6 +1331,8 @@ class MainActivity : ComponentActivity() {
                                             onGoToBox = { activeTab = MobileTab.BOX }
                                         )
 
+                                        MobileTab.PKDEX -> PkDexScreen(state = state)
+
                                         MobileTab.AWARDS -> AchievementsScreen(state = state)
 
                                         MobileTab.TRANSFERS -> TransfersScreen(
@@ -1239,6 +1455,7 @@ class MainActivity : ComponentActivity() {
                                             updateStatusText = updateStatusText,
                                             healthConnectAvailability = healthConnectAvailability,
                                             hasHealthConnectPermission = hasHealthConnectPermission,
+                                            hasBundledWatchApks = hasBundledWatchApks,
                                             onUpdateTrainerOt = { newOt ->
                                                 scope.launch {
                                                     val updatedSession = repository.updateTrainerOt(newOt)
@@ -1280,6 +1497,13 @@ class MainActivity : ComponentActivity() {
                                             onToggleAutoCheckUpdates = { enabled ->
                                                 scope.launch { repository.setAutoCheckUpdates(enabled) }
                                             },
+                                            onToggleOptInAutoUpdate = { enabled ->
+                                                scope.launch { repository.setOptInAutoUpdate(enabled) }
+                                            },
+                                            onToggleOptInPushWatchUpdates = { enabled ->
+                                                scope.launch { repository.setOptInPushWatchUpdates(enabled) }
+                                            },
+                                            onOpenWatchUpdateDialog = { showWatchUpdateDialog = true },
                                             onCheckForUpdates = runManualUpdateCheck,
                                             onOpenReleasesPage = {
                                                 openReleasesBrowser(GitHubUpdateChecker.RELEASES_PAGE_URL)
@@ -1345,6 +1569,96 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { courseDrawerOpen = false }
                     )
 
+                    if (showWatchUpdateDialog) {
+                        val wInfo = state.watchVersionInfo
+                        val watchStatus = state.watchUpdateStatus
+                        val isLegacyWatch = connectedWatches.isNotEmpty() && wInfo == null && state.watchLastContactEpochMs > 0L
+                        AlertDialog(
+                            onDismissRequest = { if (!watchPushBusy) showWatchUpdateDialog = false },
+                            title = { Text("Update Watch (${connectedWatches.joinToString().ifBlank { "No Watch Connected" }})") },
+                            text = {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.verticalScroll(rememberScrollState())
+                                ) {
+                                    Text(
+                                        text = "Phone Version: v${BuildConfig.VERSION_NAME}",
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = when {
+                                            wInfo != null -> "Watch App: v${wInfo.watchAppVersionName}" +
+                                                (wInfo.watchFaceVersionName?.let { " • Watch Face: v$it" } ?: "")
+                                            connectedWatches.isNotEmpty() -> "Watch Version: v1.3.1 or earlier (pre-receiver build)"
+                                            else -> "Pair/connect your Wear OS watch via Bluetooth to push updates."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    if (isLegacyWatch) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "Note: Direct phone-to-watch APK push requires Watch App v1.3.5+ already listening on the watch. If your watch is still on v1.3.1 or earlier, install Watch App + Watch Face v1.3.5 once via ADB / GitHub Releases; after that, all future updates push straight from your phone.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.padding(10.dp)
+                                            )
+                                        }
+                                    }
+                                    if (watchStatus != null) {
+                                        Text(
+                                            text = "Watch Status (${watchStatus.target}): ${watchStatus.message}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (hasBundledWatchApks) {
+                                        Button(
+                                            enabled = !watchPushBusy && connectedWatches.isNotEmpty(),
+                                            onClick = { pushBundledWatchTarget(true) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                if (watchPushBusy) "Pushing..." else "1. Push Watch Face (v${BuildConfig.VERSION_NAME})"
+                                            )
+                                        }
+                                        Button(
+                                            enabled = !watchPushBusy && connectedWatches.isNotEmpty(),
+                                            onClick = { pushBundledWatchTarget(false) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                if (watchPushBusy) "Pushing..." else "2. Push Watch App (v${BuildConfig.VERSION_NAME})"
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "Bundled watch APKs are included in release builds. Use GitHub Releases on debug builds.",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    TextButton(
+                                        enabled = !watchPushBusy,
+                                        onClick = { openReleasesBrowser(GitHubUpdateChecker.RELEASES_PAGE_URL) }
+                                    ) {
+                                        Text("Open GitHub Releases (Manual APKs)")
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    enabled = !watchPushBusy,
+                                    onClick = { showWatchUpdateDialog = false }
+                                ) {
+                                    Text("Close")
+                                }
+                            }
+                        )
+                    }
+
                     val dialogRelease = availableUpdate
                     if (showUpdateDialog && dialogRelease != null) {
                         val hasWatchPaired = connectedWatches.isNotEmpty()
@@ -1364,9 +1678,9 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Text(
                                         text = if (hasWatchPaired) {
-                                            "Connected watch detected (${connectedWatches.joinToString()}). Because Wear OS blocks silent watch APK installs from a phone app, download and update Phone, Watch App, and Watch Face together from GitHub Releases so everything stays in sync."
+                                            "Connected watch detected (${connectedWatches.joinToString()}). You can install the Phone APK via PackageInstaller and optionally push the Watch App & Watch Face APKs directly to your watch via Wear Data Layer (or download all 3 from GitHub Releases)."
                                         } else {
-                                            "Standalone Phone Mode: you can download and install the updated Phone APK directly, or view the full release on GitHub."
+                                            "Standalone Phone Mode: download the updated Phone APK via DownloadManager and install with Android PackageInstaller, or view the release on GitHub."
                                         },
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -1377,32 +1691,40 @@ class MainActivity : ComponentActivity() {
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
-                                    if (!hasWatchPaired && dialogRelease.phoneApkUrl != null) {
+                                    if (hasWatchPaired) {
+                                        if (dialogRelease.watchAppApkUrl != null || dialogRelease.watchFaceApkUrl != null) {
+                                            TextButton(
+                                                enabled = !updateDownloadBusy,
+                                                onClick = { pushWatchUpdateApks(dialogRelease) }
+                                            ) {
+                                                Text(
+                                                    if (updateDownloadBusy) "Working..." else "Push Watch App & Face to Watch"
+                                                )
+                                            }
+                                        }
+                                        TextButton(
+                                            enabled = !updateDownloadBusy,
+                                            onClick = { openReleasesBrowser(dialogRelease.htmlUrl) }
+                                        ) {
+                                            Text("Open GitHub Releases")
+                                        }
+                                    } else if (dialogRelease.phoneApkUrl != null) {
                                         TextButton(
                                             enabled = !updateDownloadBusy,
                                             onClick = { openReleasesBrowser(dialogRelease.htmlUrl) }
                                         ) {
                                             Text("Open GitHub Releases Instead")
                                         }
-                                    } else if (hasWatchPaired && dialogRelease.phoneApkUrl != null) {
-                                        TextButton(
-                                            enabled = !updateDownloadBusy,
-                                            onClick = { downloadAndInstallPhoneUpdate(dialogRelease) }
-                                        ) {
-                                            Text(
-                                                if (updateDownloadBusy) "Downloading..." else "Download Phone APK Only"
-                                            )
-                                        }
                                     }
                                 }
                             },
                             confirmButton = {
-                                if (!hasWatchPaired && dialogRelease.phoneApkUrl != null) {
+                                if (dialogRelease.phoneApkUrl != null) {
                                     Button(
                                         enabled = !updateDownloadBusy,
                                         onClick = { downloadAndInstallPhoneUpdate(dialogRelease) }
                                     ) {
-                                        Text(if (updateDownloadBusy) "Downloading..." else "Download & Install")
+                                        Text(if (updateDownloadBusy) "Downloading..." else "Install Phone APK")
                                     }
                                 } else {
                                     Button(

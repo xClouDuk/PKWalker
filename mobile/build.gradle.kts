@@ -17,8 +17,8 @@ android {
         applicationId = "com.pkwalker.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.3.1"
+        versionCode = 13
+        versionName = "1.3.6"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -64,6 +64,36 @@ android {
         compose = true
         buildConfig = true
     }
+
+    androidResources {
+        noCompress += "apk"
+    }
+
+    val bundledWatchAssetsDir = layout.buildDirectory.dir("generated/bundledWatchAssets")
+    sourceSets.getByName("release").assets.srcDir(bundledWatchAssetsDir)
+}
+
+val bundleReleaseWatchApks by tasks.registering(Copy::class) {
+    dependsOn(":wear:assembleRelease", ":watchface:assembleRelease")
+    into(layout.buildDirectory.dir("generated/bundledWatchAssets/bundled_watch"))
+    from(project(":wear").layout.buildDirectory.file("outputs/apk/release/wear-release.apk")) {
+        rename { "pkwalker-watch-app.apk" }
+    }
+    from(project(":watchface").layout.buildDirectory.file("outputs/apk/release/watchface-release.apk")) {
+        rename { "pkwalker-watch-face.apk" }
+    }
+}
+
+tasks.matching {
+    it.name in setOf(
+        "generateReleaseAssets",
+        "mergeReleaseAssets",
+        "generateReleaseLintVitalReportModel",
+        "lintVitalAnalyzeRelease",
+        "lintAnalyzeRelease"
+    )
+}.configureEach {
+    dependsOn(bundleReleaseWatchApks)
 }
 
 dependencies {

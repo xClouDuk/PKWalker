@@ -113,6 +113,60 @@ object AchievementCatalog {
             targetProgress = 1L,
             playGamesAchievementId = "pgs_pkwalker_thoughtful_gift"
         ),
+        AchievementDefinition(
+            id = "pkdex_10",
+            title = "Field Apprentice",
+            description = "Discover 10 unique species in your PKDex.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 10L,
+            playGamesAchievementId = "pgs_pkwalker_pkdex_10"
+        ),
+        AchievementDefinition(
+            id = "pkdex_50",
+            title = "Field Naturalist",
+            description = "Discover 50 unique species in your PKDex.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 50L,
+            playGamesAchievementId = "pgs_pkwalker_pkdex_50"
+        ),
+        AchievementDefinition(
+            id = "pkdex_150",
+            title = "Regional Chronicler",
+            description = "Discover 150 unique species in your PKDex.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 150L,
+            playGamesAchievementId = "pgs_pkwalker_pkdex_150"
+        ),
+        AchievementDefinition(
+            id = "pkdex_500",
+            title = "World Explorer",
+            description = "Discover 500 unique species in your PKDex.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.EPIC,
+            targetProgress = 500L,
+            playGamesAchievementId = "pgs_pkwalker_pkdex_500"
+        ),
+        AchievementDefinition(
+            id = "pkdex_1025",
+            title = "Complete PKDex",
+            description = "Discover all 1,025 species in your PKDex.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.LEGENDARY,
+            targetProgress = 1025L,
+            playGamesAchievementId = "pgs_pkwalker_pkdex_1025"
+        ),
+        AchievementDefinition(
+            id = "pkdex_gen_complete",
+            title = "Era Archivist",
+            description = "Discover every species from any complete generation (Gen 1–9) in your PKDex.",
+            category = AchievementCategory.DISCOVERY,
+            rarity = AchievementRarity.EPIC,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_pkdex_gen_complete"
+        ),
 
         // Companion Bond Hours (tracked in seconds: 5h, 10h, 50h, 100h)
         AchievementDefinition(
@@ -291,6 +345,51 @@ object AchievementCatalog {
             rarity = AchievementRarity.LEGENDARY,
             targetProgress = 3L,
             playGamesAchievementId = "pgs_pkwalker_full_team_lv_100"
+        ),
+        AchievementDefinition(
+            id = "first_evolution",
+            title = "First Evolution",
+            description = "Evolve a companion for the first time.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.COMMON,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_first_evolution"
+        ),
+        AchievementDefinition(
+            id = "evolution_adept",
+            title = "Evolution Adept",
+            description = "Evolve companions 5 times.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 5L,
+            playGamesAchievementId = "pgs_pkwalker_evolution_adept"
+        ),
+        AchievementDefinition(
+            id = "final_form_evolution",
+            title = "Peak Form",
+            description = "Evolve a companion all the way to the end of its evolution line.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_final_form_evolution"
+        ),
+        AchievementDefinition(
+            id = "friendship_evolution",
+            title = "Bond Beyond Words",
+            description = "Evolve a companion through Friendship.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.RARE,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_friendship_evolution"
+        ),
+        AchievementDefinition(
+            id = "item_evolution",
+            title = "Stone Awakener",
+            description = "Evolve a companion using an Evolution Stone or Item.",
+            category = AchievementCategory.MASTERY,
+            rarity = AchievementRarity.UNCOMMON,
+            targetProgress = 1L,
+            playGamesAchievementId = "pgs_pkwalker_item_evolution"
         )
     )
 

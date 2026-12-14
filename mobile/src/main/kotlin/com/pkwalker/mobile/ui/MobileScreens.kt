@@ -1,5 +1,6 @@
 package com.pkwalker.mobile.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -25,6 +29,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -655,6 +660,7 @@ fun SpritesAndSettingsScreen(
     updateStatusText: String?,
     healthConnectAvailability: HealthConnectAvailability,
     hasHealthConnectPermission: Boolean,
+    hasBundledWatchApks: Boolean,
     onUpdateTrainerOt: (String) -> Unit,
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
     onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
@@ -665,6 +671,9 @@ fun SpritesAndSettingsScreen(
     onSyncHealthConnectNow: () -> Unit,
     onToggleUnlockAllCourses: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
+    onToggleOptInAutoUpdate: (Boolean) -> Unit,
+    onToggleOptInPushWatchUpdates: (Boolean) -> Unit,
+    onOpenWatchUpdateDialog: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onOpenReleasesPage: () -> Unit,
     onImportSpritePack: () -> Unit,
@@ -709,117 +718,127 @@ fun SpritesAndSettingsScreen(
             }
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("App Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Dark mode is enabled by default. Switch to Light or follow your phone's system setting.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    AppAppearanceRow(
-                        current = state.appColorSchemeMode,
-                        onSelect = onChangeColorScheme
-                    )
-                    HorizontalDivider()
-                    TemperatureUnitRow(
-                        current = state.watchSession.temperatureUnit,
-                        manuallySet = state.watchSession.temperatureUnitManuallySet,
-                        onSelect = onSelectTemperatureUnit
-                    )
-                    HorizontalDivider()
-                    SyncModeRow(
-                        current = state.watchSession.syncPerformanceMode,
-                        onSelect = onSelectSyncPerformanceMode
-                    )
-                    HorizontalDivider()
-                    StepSourceRow(
-                        current = state.watchSession.stepTrackingSource,
-                        availability = healthConnectAvailability,
-                        hasPermission = hasHealthConnectPermission,
-                        detectedSources = state.detectedHealthConnectSources,
-                        selectedOrigin = state.healthConnectOriginFilter,
-                        onSelect = onSelectStepTrackingSource,
-                        onSelectOrigin = onSelectHealthOrigin,
-                        onRequestPermission = onRequestHealthConnectPermission,
-                        onSyncNow = onSyncHealthConnectNow
-                    )
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Unlock All 32 Routes", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Lets you pick Pre-National, Post-National, Special, and Gen 5–9 courses immediately on your watch.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Switch(
-                            checked = state.unlockAllCourses,
-                            onCheckedChange = onToggleUnlockAllCourses
+            CollapsibleSettingsCard(
+                title = "App Appearance & Tracking",
+                subtitle = "${state.appColorSchemeMode.label} • ${state.watchSession.temperatureUnit.symbol} • ${state.watchSession.stepTrackingSource.label}"
+            ) {
+                Text(
+                    text = "Dark mode is enabled by default. Switch to Light or follow your phone's system setting.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                AppAppearanceRow(
+                    current = state.appColorSchemeMode,
+                    onSelect = onChangeColorScheme
+                )
+                HorizontalDivider()
+                TemperatureUnitRow(
+                    current = state.watchSession.temperatureUnit,
+                    manuallySet = state.watchSession.temperatureUnitManuallySet,
+                    onSelect = onSelectTemperatureUnit
+                )
+                HorizontalDivider()
+                SyncModeRow(
+                    current = state.watchSession.syncPerformanceMode,
+                    onSelect = onSelectSyncPerformanceMode
+                )
+                HorizontalDivider()
+                StepSourceRow(
+                    current = state.watchSession.stepTrackingSource,
+                    availability = healthConnectAvailability,
+                    hasPermission = hasHealthConnectPermission,
+                    detectedSources = state.detectedHealthConnectSources,
+                    selectedOrigin = state.healthConnectOriginFilter,
+                    onSelect = onSelectStepTrackingSource,
+                    onSelectOrigin = onSelectHealthOrigin,
+                    onRequestPermission = onRequestHealthConnectPermission,
+                    onSyncNow = onSyncHealthConnectNow
+                )
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Unlock All 32 Routes", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Lets you pick Pre-National, Post-National, Special, and Gen 5–9 courses immediately on your watch.",
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
+                    Switch(
+                        checked = state.unlockAllCourses,
+                        onCheckedChange = onToggleUnlockAllCourses
+                    )
                 }
             }
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Custom Sprite Packs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "PKWalker ships with built-in procedural retro pixel sprites so no copyrighted assets are bundled. You can import a PNG or ZIP pack with normal (0025.png) and shiny (0025_shiny.png) sprites and sync them cleanly to your watch.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text("Imported custom sprites: ${state.importedSpriteCount}", fontWeight = FontWeight.SemiBold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            CollapsibleSettingsCard(
+                title = "Custom Sprite Packs",
+                subtitle = "${state.importedSpriteCount} custom sprite(s) imported"
+            ) {
+                Text(
+                    text = "PKWalker ships with built-in procedural retro pixel sprites so no copyrighted assets are bundled. You can import a PNG or ZIP pack with normal (0025.png) and shiny (0025_shiny.png) sprites and sync them cleanly to your watch.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text("Imported custom sprites: ${state.importedSpriteCount}", fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onImportSpritePack,
+                        enabled = !spriteBusy,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Button(
-                            onClick = onImportSpritePack,
-                            enabled = !spriteBusy,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                if (spriteBusy) "Importing..." else "Import PNG / ZIP Pack",
-                                maxLines = 1
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onClearCustomSprites,
-                            enabled = !spriteBusy && state.importedSpriteCount > 0,
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Remove Custom Sprites", maxLines = 1)
-                        }
+                        Text(
+                            if (spriteBusy) "Importing..." else "Import PNG / ZIP Pack",
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onClearCustomSprites,
+                        enabled = !spriteBusy && state.importedSpriteCount > 0,
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Remove Custom Sprites", maxLines = 1)
                     }
                 }
             }
         }
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Watch Face & Always-On Display Guide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "1. Long-press your Pixel Watch 3 watch face -> Add -> select PKWalker.\n" +
-                            "2. Tap Customize on the watch face to switch between Authentic 4-Shade LCD and Full-Color Edition.\n" +
-                            "3. Always-On Display automatically shifts elements slightly each minute for burn-in protection while keeping Time, Steps, Battery %, Watts, Weather, and your Partner Companion crisp.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+            CollapsibleSettingsCard(
+                title = "Watch Face & Always-On Display Guide",
+                subtitle = "Setup, shell themes & burn-in protection"
+            ) {
+                Text(
+                    text = "1. Long-press your Pixel Watch 3 watch face -> Add -> select PKWalker.\n" +
+                        "2. Tap Customize on the watch face to switch between Authentic 4-Shade LCD and Full-Color Edition.\n" +
+                        "3. Always-On Display automatically shifts elements slightly each minute for burn-in protection while keeping Time, Steps, Battery %, Watts, Weather, and your Partner Companion crisp.",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("About PKWalker & Updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val watchVer = state.watchVersionInfo
+                    val watchSummary = when {
+                        watchVer != null -> {
+                            val wfPart = watchVer.watchFaceVersionName?.let { " • Watch Face v$it" } ?: ""
+                            "Phone v${BuildConfig.VERSION_NAME} • Watch App v${watchVer.watchAppVersionName}$wfPart"
+                        }
+                        state.watchLastContactEpochMs > 0L ->
+                            "Phone v${BuildConfig.VERSION_NAME} • Watch v1.3.1 or earlier (update recommended)"
+                        else -> "Installed Phone version: v${BuildConfig.VERSION_NAME}"
+                    }
                     Text(
-                        text = "Installed version: v${BuildConfig.VERSION_NAME} (free, open-source, and ad-free). Because Wear OS does not permit silent watch APK installs from a phone app, paired users are prompted to update all 3 APKs together from GitHub Releases.",
+                        text = "$watchSummary (free, open-source, and ad-free).",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(
@@ -830,13 +849,55 @@ fun SpritesAndSettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Auto-check GitHub for Updates", fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = "Checks GitHub Releases on launch (max once per 12h) without installing behind your back.",
+                                text = "Checks GitHub Releases on launch (max once per 12h).",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
                         Switch(
                             checked = state.autoCheckUpdates,
                             onCheckedChange = onToggleAutoCheckUpdates
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Opt-in Automatic Updating", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "Automatically downloads new Phone APKs via DownloadManager and prompts Android PackageInstaller when a GitHub update appears.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = state.optInAutoUpdate,
+                            onCheckedChange = onToggleOptInAutoUpdate
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Push Watch Updates (Wear Data Layer)", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "Streams Watch App & Watch Face APKs directly to your paired watch via ChannelClient and opens the watch installer (confirm prompt on watch).",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Switch(
+                            checked = state.optInPushWatchUpdates,
+                            onCheckedChange = onToggleOptInPushWatchUpdates
+                        )
+                    }
+                    state.watchUpdateStatus?.let { wStatus ->
+                        Text(
+                            text = "Watch Update (${wStatus.target}): ${wStatus.message}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                     if (!updateStatusText.isNullOrBlank()) {
@@ -847,27 +908,84 @@ fun SpritesAndSettingsScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                    Button(
+                        onClick = onCheckForUpdates,
+                        enabled = !updateBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (updateBusy) "Checking..." else "Check for Updates", maxLines = 1)
+                    }
+                    if (hasBundledWatchApks) {
+                        FilledTonalButton(
+                            onClick = onOpenWatchUpdateDialog,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Push Bundled Watch Update (v${BuildConfig.VERSION_NAME})", maxLines = 1)
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = onCheckForUpdates,
-                            enabled = !updateBusy,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(if (updateBusy) "Checking..." else "Check for Updates", maxLines = 1)
-                        }
                         OutlinedButton(
                             onClick = onOpenReleasesPage,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("GitHub Releases", maxLines = 1)
                         }
+                        OutlinedButton(
+                            onClick = onOpenSupportUrl,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Support on Ko-fi", maxLines = 1)
+                        }
                     }
-                    OutlinedButton(onClick = onOpenSupportUrl) {
-                        Text("Support on Ko-fi (Optional)")
-                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleSettingsCard(
+    title: String,
+    subtitle: String,
+    initiallyExpanded: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand"
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HorizontalDivider()
+                    content()
                 }
             }
         }

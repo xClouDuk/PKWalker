@@ -101,6 +101,12 @@ object AchievementEngine {
             "full_team_lv_60" -> metrics.teamMembersLv60Plus.toLong()
             "full_team_lv_80" -> metrics.teamMembersLv80Plus.toLong()
             "full_team_lv_100" -> metrics.teamMembersLv100.toLong()
+            "first_evolution", "evolution_adept" -> metrics.evolutionsCompleted.toLong()
+            "final_form_evolution" -> metrics.finalStageEvolutionsCompleted.toLong()
+            "friendship_evolution" -> metrics.friendshipEvolutionsCompleted.toLong()
+            "item_evolution" -> metrics.itemEvolutionsCompleted.toLong()
+            "pkdex_10", "pkdex_50", "pkdex_150", "pkdex_500", "pkdex_1025" -> metrics.pkDexDiscoveredCount.toLong()
+            "pkdex_gen_complete" -> metrics.pkDexCompletedGenerations.toLong()
             else -> 0L
         }
     }

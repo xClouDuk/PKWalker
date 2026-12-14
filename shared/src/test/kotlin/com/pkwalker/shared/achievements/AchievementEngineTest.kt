@@ -115,4 +115,42 @@ class AchievementEngineTest {
         assertTrue("full_team_lv_80" in apexIds)
         assertTrue("full_team_lv_100" in apexIds)
     }
+
+    @Test
+    fun `evolution and pkdex achievements unlock across all milestones`() {
+        val mid = AchievementMetrics(
+            evolutionsCompleted = 1,
+            finalStageEvolutionsCompleted = 1,
+            friendshipEvolutionsCompleted = 1,
+            itemEvolutionsCompleted = 0,
+            pkDexDiscoveredCount = 55,
+            pkDexCompletedGenerations = 0
+        )
+        val midRes = AchievementEngine.evaluate(emptyMap(), mid, nowEpochMs = 4_000L)
+        val midIds = midRes.newlyUnlocked.map { it.id }.toSet()
+        assertTrue("first_evolution" in midIds)
+        assertFalse("evolution_adept" in midIds)
+        assertTrue("final_form_evolution" in midIds)
+        assertTrue("friendship_evolution" in midIds)
+        assertFalse("item_evolution" in midIds)
+        assertTrue("pkdex_10" in midIds)
+        assertTrue("pkdex_50" in midIds)
+        assertFalse("pkdex_150" in midIds)
+        assertFalse("pkdex_gen_complete" in midIds)
+
+        val full = mid.copy(
+            evolutionsCompleted = 5,
+            itemEvolutionsCompleted = 1,
+            pkDexDiscoveredCount = 1025,
+            pkDexCompletedGenerations = 1
+        )
+        val fullRes = AchievementEngine.evaluate(midRes.records, full, nowEpochMs = 5_000L)
+        val fullIds = fullRes.newlyUnlocked.map { it.id }.toSet()
+        assertTrue("evolution_adept" in fullIds)
+        assertTrue("item_evolution" in fullIds)
+        assertTrue("pkdex_150" in fullIds)
+        assertTrue("pkdex_500" in fullIds)
+        assertTrue("pkdex_1025" in fullIds)
+        assertTrue("pkdex_gen_complete" in fullIds)
+    }
 }

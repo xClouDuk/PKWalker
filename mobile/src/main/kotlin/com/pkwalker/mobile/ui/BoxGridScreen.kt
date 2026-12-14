@@ -449,6 +449,7 @@ fun BoxGridScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(136.dp)
                     .alpha(if (activeBagUseItem != null && !isEligibleForBagItem) 0.42f else 1f)
                     .clickable(enabled = activeBagUseItem == null || isEligibleForBagItem) {
                         if (activeBagUseItem != null) {
@@ -472,13 +473,15 @@ fun BoxGridScreen(
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -525,13 +528,16 @@ fun BoxGridScreen(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Lv.${mon.level}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
