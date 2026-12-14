@@ -11,10 +11,10 @@ android {
 
     defaultConfig {
         applicationId = "com.pkwalker.watchface"
-        minSdk = 34
+        minSdk = 33
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.3.6"
+        versionCode = 17
+        versionName = "1.4.2"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

@@ -17,8 +17,8 @@ android {
         applicationId = "com.pkwalker.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.3.6"
+        versionCode = 17
+        versionName = "1.4.2"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -67,6 +67,16 @@ android {
 
     androidResources {
         noCompress += "apk"
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*"
+            )
+        }
     }
 
     val bundledWatchAssetsDir = layout.buildDirectory.dir("generated/bundledWatchAssets")
@@ -121,4 +131,7 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.commons.net)
+    implementation(libs.libadb.android)
+    implementation(libs.conscrypt.android)
+    implementation(libs.bcpkix.jdk18on)
 }

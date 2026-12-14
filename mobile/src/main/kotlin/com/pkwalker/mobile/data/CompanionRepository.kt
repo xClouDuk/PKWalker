@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pkwalker.mobile.health.HealthConnectStepClient
 import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
+import com.pkwalker.mobile.transfer.LinkedSaveProfile
 import com.pkwalker.mobile.widget.PkWalkerWidgetProvider
 import com.pkwalker.shared.achievements.AchievementCatalog
 import com.pkwalker.shared.achievements.AchievementEngine
@@ -108,11 +109,16 @@ data class CompanionState(
     val autoCheckUpdates: Boolean = true,
     val optInAutoUpdate: Boolean = false,
     val optInPushWatchUpdates: Boolean = false,
+    val lastAdbWatchHost: String = "",
+    val adbWatchPaired: Boolean = false,
     val lastUpdateCheckEpochMs: Long = 0L,
     val latestKnownReleaseTag: String? = null,
     val watchVersionInfo: WatchVersionInfo? = null,
     val watchLastContactEpochMs: Long = 0L,
     val watchUpdateStatus: WatchUpdateStatusPayload? = null,
+    val saveSyncEnabled: Boolean = false,
+    val linkedSaves: List<LinkedSaveProfile> = emptyList(),
+    val activeLinkedSaveUri: String? = null,
     val lastStatusBanner: String = "Checking watch connection..."
 )
 
@@ -1174,10 +1180,92 @@ class CompanionRepository(private val context: Context) {
             state.copy(
                 optInPushWatchUpdates = enabled,
                 lastStatusBanner = if (enabled) {
-                    "Wear Data Layer watch APK push enabled for paired updates."
+                    "Built-in Wireless ADB Watch Updater enabled."
                 } else {
-                    "Wear Data Layer watch APK push disabled."
+                    "Built-in Wireless ADB Watch Updater disabled."
                 }
+            )
+        }
+    }
+
+    suspend fun setSaveSyncEnabled(enabled: Boolean) {
+        update { state ->
+            state.copy(
+                saveSyncEnabled = enabled,
+                lastStatusBanner = if (enabled) {
+                    "Local Save-Sync enabled (read-only auto-refresh on launch)."
+                } else {
+                    "Local Save-Sync auto-read disabled."
+                }
+            )
+        }
+    }
+
+    suspend fun addOrUpdateLinkedSave(profile: LinkedSaveProfile, makeActive: Boolean = true) {
+        update { state ->
+            val updatedList = (state.linkedSaves.filterNot { it.uriString == profile.uriString } + profile)
+                .sortedByDescending { it.lastReadEpochMs }
+            state.copy(
+                linkedSaves = updatedList,
+                activeLinkedSaveUri = if (makeActive || state.activeLinkedSaveUri == null) profile.uriString else state.activeLinkedSaveUri
+            )
+        }
+    }
+
+    suspend fun setActiveLinkedSave(uriString: String?) {
+        update { state ->
+            state.copy(activeLinkedSaveUri = uriString)
+        }
+    }
+
+    suspend fun removeLinkedSave(uriString: String) {
+        update { state ->
+            val remaining = state.linkedSaves.filterNot { it.uriString == uriString }
+            val nextActive = if (state.activeLinkedSaveUri == uriString) {
+                remaining.firstOrNull()?.uriString
+            } else {
+                state.activeLinkedSaveUri
+            }
+            state.copy(
+                linkedSaves = remaining,
+                activeLinkedSaveUri = nextActive,
+                lastStatusBanner = "Removed linked save profile."
+            )
+        }
+    }
+
+    suspend fun applySaveTransferToBox(
+        added: List<WalkerPokemon>,
+        removedIds: Set<String>,
+        statusBanner: String
+    ) {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val filtered = state.pcBox.filterNot { it.id in removedIds }
+            val updatedBox = added + filtered
+            val validIds = updatedBox.map { it.id }.toSet()
+            val nextDex = recordDiscoveries(
+                current = state.discoveredDex,
+                speciesWithLocation = added.map { it.speciesId to it.originSource.ifBlank { "Save-Sync" } },
+                now = now
+            )
+            state.copy(
+                pcBox = updatedBox,
+                parkResidentIds = state.parkResidentIds.filter { it in validIds },
+                battleTeamIds = state.battleTeamIds.filter { it in validIds },
+                discoveredDex = nextDex,
+                transfersCompletedCount = state.transfersCompletedCount + if (added.isNotEmpty() || removedIds.isNotEmpty()) 1 else 0,
+                lastStatusBanner = statusBanner
+            )
+        }
+    }
+
+    suspend fun recordAdbWatchInfo(host: String, paired: Boolean) {
+        val clean = host.trim()
+        update { state ->
+            state.copy(
+                lastAdbWatchHost = clean.ifBlank { state.lastAdbWatchHost },
+                adbWatchPaired = state.adbWatchPaired || paired
             )
         }
     }

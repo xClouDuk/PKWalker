@@ -11,7 +11,7 @@ enum class PokemonType {
 
 @Serializable
 enum class PokemonFormat {
-    PK4, PK5, PK6, PK7, PK8, PK9,
+    PK1, PK2, PK3, PK4, PK5, PK6, PK7, PK8, PK9,
     PKSM_BNK, SHOWDOWN, SIMULATED
 }
 

@@ -80,9 +80,15 @@ import com.pkwalker.mobile.health.HealthConnectStepClient
 import com.pkwalker.mobile.sensors.PhoneStepTracker
 import com.pkwalker.mobile.sync.MobileWearSyncClient
 import com.pkwalker.mobile.transfer.ConsoleFtpTransferBackend
+import com.pkwalker.mobile.transfer.LinkedSaveProfile
+import com.pkwalker.mobile.transfer.LoadedLocalSave
 import com.pkwalker.mobile.transfer.PkForgeInteropManager
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
+import com.pkwalker.mobile.transfer.SafeLocalSaveManager
+import com.pkwalker.mobile.transfer.SaveBackupRecord
 import com.pkwalker.mobile.transfer.SysBotBaseClient
+import com.pkwalker.shared.transfer.SaveEditAction
+import java.util.UUID
 import com.pkwalker.mobile.update.BundledWatchApkHelper
 import com.pkwalker.mobile.update.GitHubUpdateChecker
 import com.pkwalker.mobile.update.ReleaseInfo
@@ -108,7 +114,9 @@ import com.pkwalker.shared.sync.SendPokemonCommand
 import com.pkwalker.shared.sync.WearSyncContract
 import com.pkwalker.shared.transfer.ShowdownCodec
 import com.pkwalker.shared.update.AppVersionComparator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,12 +153,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var weatherService: OpenMeteoWeatherService
     private lateinit var phoneStepTracker: PhoneStepTracker
     private lateinit var updateChecker: GitHubUpdateChecker
+    private lateinit var safeSaveManager: SafeLocalSaveManager
 
     private var pendingExportPokemon: WalkerPokemon? = null
     private var pendingExportBox: List<WalkerPokemon> = emptyList()
     private val resumeTick = mutableIntStateOf(0)
     private val spriteSyncBusy = mutableStateOf(false)
-    private val pendingWidgetAction = mutableStateOf<String?>(null)
+    private val widgetActionChannel = Channel<String>(Channel.BUFFERED)
+    private val linkedSaveChannel = Channel<String>(Channel.BUFFERED)
 
     private val activityRecognitionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -170,6 +180,20 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) handleImportedUri(uri)
+    }
+
+    private val linkSaveLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            linkedSaveChannel.trySend(uri.toString())
+        }
     }
 
     private val exportPkLauncher = registerForActivityResult(
@@ -297,6 +321,7 @@ class MainActivity : ComponentActivity() {
         weatherService = OpenMeteoWeatherService(applicationContext)
         phoneStepTracker = PhoneStepTracker(applicationContext, repository, syncClient)
         updateChecker = GitHubUpdateChecker()
+        safeSaveManager = SafeLocalSaveManager(applicationContext)
 
         handleIncomingIntent(intent)
 
@@ -318,42 +343,134 @@ class MainActivity : ComponentActivity() {
             var availableUpdate by remember { mutableStateOf<ReleaseInfo?>(null) }
             var showUpdateDialog by remember { mutableStateOf(false) }
             var showWatchUpdateDialog by remember { mutableStateOf(false) }
-            var watchPushBusy by remember { mutableStateOf(false) }
             val hasBundledWatchApks = remember { BundledWatchApkHelper.hasBundledWatchApks(applicationContext) }
             var dismissedMismatchWarning by remember { mutableStateOf(false) }
             var healthConnectAvailability by remember {
                 mutableStateOf(HealthConnectStepClient.getAvailability(applicationContext))
             }
             var hasHealthConnectPermission by remember { mutableStateOf(false) }
+            var loadedSave by remember { mutableStateOf<LoadedLocalSave?>(null) }
+            var stagedSaveEdits by remember { mutableStateOf<List<SaveEditAction>>(emptyList()) }
+            var saveBusy by remember { mutableStateOf(false) }
+            var saveErrorMessage by remember { mutableStateOf<String?>(null) }
+            var saveBackups by remember { mutableStateOf<List<SaveBackupRecord>>(emptyList()) }
             val currentResumeTick by resumeTick
             val isSpriteBusy by spriteSyncBusy
-            val queuedWidgetAction by pendingWidgetAction
+            var lastAutoLoadedUri by remember { mutableStateOf<String?>(null) }
+            var lastAutoLoadedTick by remember { mutableIntStateOf(-1) }
 
-            LaunchedEffect(queuedWidgetAction) {
-                val widgetAction = queuedWidgetAction ?: return@LaunchedEffect
-                pendingWidgetAction.value = null
-                activeTab = MobileTab.WALKER
-                walkerSubMode = WalkerSubMode.HANDHELD
-                when (widgetAction) {
-                    WIDGET_ACTION_RADAR -> {
-                        when (val res = repository.startPhoneRadar()) {
-                            is RadarStartResult.Ready -> {
-                                radarBattle = res.battle
-                                syncClient.pushPhoneSessionToWatch(res.updatedSession)
+            val handleUnlinkSave: (String) -> Unit = { uriStr ->
+                scope.launch {
+                    val profileName = state.linkedSaves.firstOrNull { it.uriString == uriStr }?.displayName ?: "save file"
+                    repository.removeLinkedSave(uriStr)
+                    runCatching {
+                        contentResolver.releasePersistableUriPermission(
+                            Uri.parse(uriStr),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        )
+                    }
+                    if (loadedSave?.uriString == uriStr) {
+                        loadedSave = null
+                        stagedSaveEdits = emptyList()
+                        saveErrorMessage = null
+                        lastAutoLoadedUri = null
+                    }
+                    repository.update {
+                        it.copy(lastStatusBanner = "Unlinked $profileName (original save file and backups untouched).")
+                    }
+                }
+            }
+
+            suspend fun loadSaveFromUri(uriStr: String, makeActive: Boolean, showBanner: Boolean) {
+                saveBusy = true
+                saveErrorMessage = null
+                try {
+                    val uri = Uri.parse(uriStr)
+                    safeSaveManager.readStableSave(uri)
+                        .onSuccess { loaded ->
+                            val switchedOrDiskChanged = loadedSave?.uriString != loaded.uriString ||
+                                loadedSave?.snapshot?.sha256 != loaded.snapshot.sha256
+                            loadedSave = loaded
+                            lastAutoLoadedUri = uriStr
+                            lastAutoLoadedTick = currentResumeTick
+                            if (switchedOrDiskChanged) {
+                                stagedSaveEdits = emptyList()
                             }
-                            is RadarStartResult.Unavailable -> {
-                                repository.update { it.copy(lastStatusBanner = res.reason) }
+                            repository.addOrUpdateLinkedSave(
+                                LinkedSaveProfile(
+                                    uriString = uriStr,
+                                    displayName = loaded.displayName,
+                                    formatLabel = loaded.snapshot.format.displayName,
+                                    lastReadEpochMs = System.currentTimeMillis(),
+                                    lastSha256 = loaded.snapshot.sha256
+                                ),
+                                makeActive = makeActive
+                            )
+                            saveBackups = safeSaveManager.listBackups(loaded.displayName)
+                            if (showBanner) {
+                                repository.update {
+                                    it.copy(
+                                        lastStatusBanner = "Linked ${loaded.displayName} (${loaded.snapshot.format.displayName})."
+                                    )
+                                }
                             }
                         }
-                    }
-                    WIDGET_ACTION_DOWSING -> {
-                        when (val res = repository.startPhoneDowsing()) {
-                            is DowsingStartResult.Ready -> {
-                                dowsingState = res.state
-                                syncClient.pushPhoneSessionToWatch(res.updatedSession)
+                        .onFailure { err ->
+                            if (err is CancellationException) throw err
+                            saveErrorMessage = err.message ?: "Could not read save file."
+                            if (showBanner) {
+                                repository.update {
+                                    it.copy(lastStatusBanner = "Save-Sync read error: ${err.message}")
+                                }
                             }
-                            is DowsingStartResult.Unavailable -> {
-                                repository.update { it.copy(lastStatusBanner = res.reason) }
+                        }
+                } finally {
+                    saveBusy = false
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                for (uriStr in linkedSaveChannel) {
+                    activeTab = MobileTab.TRANSFERS
+                    loadSaveFromUri(uriStr, makeActive = true, showBanner = true)
+                }
+            }
+
+            LaunchedEffect(currentResumeTick, state.saveSyncEnabled, state.activeLinkedSaveUri) {
+                val activeUri = state.activeLinkedSaveUri
+                if (state.saveSyncEnabled &&
+                    !activeUri.isNullOrBlank() &&
+                    (lastAutoLoadedUri != activeUri || lastAutoLoadedTick != currentResumeTick)
+                ) {
+                    loadSaveFromUri(activeUri, makeActive = true, showBanner = false)
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                for (widgetAction in widgetActionChannel) {
+                    activeTab = MobileTab.WALKER
+                    walkerSubMode = WalkerSubMode.HANDHELD
+                    when (widgetAction) {
+                        WIDGET_ACTION_RADAR -> {
+                            when (val res = repository.startPhoneRadar()) {
+                                is RadarStartResult.Ready -> {
+                                    radarBattle = res.battle
+                                    syncClient.pushPhoneSessionToWatch(res.updatedSession)
+                                }
+                                is RadarStartResult.Unavailable -> {
+                                    repository.update { it.copy(lastStatusBanner = res.reason) }
+                                }
+                            }
+                        }
+                        WIDGET_ACTION_DOWSING -> {
+                            when (val res = repository.startPhoneDowsing()) {
+                                is DowsingStartResult.Ready -> {
+                                    dowsingState = res.state
+                                    syncClient.pushPhoneSessionToWatch(res.updatedSession)
+                                }
+                                is DowsingStartResult.Unavailable -> {
+                                    repository.update { it.copy(lastStatusBanner = res.reason) }
+                                }
                             }
                         }
                     }
@@ -396,20 +513,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     .onFailure { showUpdateDialog = true }
                                 if (snapshot.optInPushWatchUpdates && connectedWatches.isNotEmpty()) {
-                                    res.release.watchAppApkUrl?.let { url ->
-                                        updateChecker.downloadApkViaDownloadManager(
-                                            applicationContext, url, "PKWalker-${res.release.tagName}-watch-app.apk", "Watch App Update"
-                                        ).onSuccess { file ->
-                                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_APP, file)
-                                        }
-                                    }
-                                    res.release.watchFaceApkUrl?.let { url ->
-                                        updateChecker.downloadApkViaDownloadManager(
-                                            applicationContext, url, "PKWalker-${res.release.tagName}-watch-face.apk", "Watch Face Update"
-                                        ).onSuccess { file ->
-                                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_FACE, file)
-                                        }
-                                    }
+                                    showWatchUpdateDialog = true
                                 }
                                 updateDownloadBusy = false
                             }
@@ -591,84 +695,6 @@ class MainActivity : ComponentActivity() {
             val openReleasesBrowser: (String) -> Unit = { url ->
                 runCatching {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }
-            }
-
-            val pushBundledWatchTarget: (Boolean) -> Unit = { isWatchFace ->
-                scope.launch {
-                    watchPushBusy = true
-                    val label = if (isWatchFace) "Watch Face" else "Watch App"
-                    val assetPath = if (isWatchFace) BundledWatchApkHelper.ASSET_WATCH_FACE else BundledWatchApkHelper.ASSET_WATCH_APP
-                    val outName = if (isWatchFace) BundledWatchApkHelper.WATCH_FACE_FILE else BundledWatchApkHelper.WATCH_APP_FILE
-                    val channelPath = if (isWatchFace) WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_FACE else WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_APP
-
-                    repository.update {
-                        it.copy(lastStatusBanner = "Preparing bundled $label v${BuildConfig.VERSION_NAME} for watch push...")
-                    }
-                    val fileResult = BundledWatchApkHelper.extractBundledApk(applicationContext, assetPath, outName)
-                    fileResult.onSuccess { file ->
-                        repository.update {
-                            it.copy(lastStatusBanner = "Streaming $label (${file.length() / 1024} KB) to watch via Wear Data Layer...")
-                        }
-                        syncClient.sendApkToWatchViaChannel(channelPath, file)
-                            .onSuccess {
-                                repository.update {
-                                    it.copy(lastStatusBanner = "Sent $label v${BuildConfig.VERSION_NAME} to watch! Tap Update on your watch screen if prompted.")
-                                }
-                            }
-                            .onFailure { err ->
-                                repository.update {
-                                    it.copy(lastStatusBanner = "$label push failed: ${err.message}")
-                                }
-                            }
-                    }.onFailure { err ->
-                        repository.update {
-                            it.copy(lastStatusBanner = "Bundled $label unavailable: ${err.message}")
-                        }
-                    }
-                    watchPushBusy = false
-                }
-            }
-
-            val pushWatchUpdateApks: (ReleaseInfo) -> Unit = { release ->
-                scope.launch {
-                    updateDownloadBusy = true
-                    val tag = AppVersionComparator.normalizeDisplayVersion(release.tagName)
-                    repository.update {
-                        it.copy(lastStatusBanner = "Downloading Watch App & Face ($tag) to push via Wear Data Layer...")
-                    }
-                    var pushed = 0
-                    release.watchAppApkUrl?.let { url ->
-                        updateChecker.downloadApkViaDownloadManager(
-                            applicationContext, url, "PKWalker-$tag-watch-app.apk", "PKWalker Watch App $tag"
-                        ).onSuccess { file ->
-                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_APP, file)
-                                .onSuccess { pushed++ }
-                                .onFailure { err ->
-                                    repository.update { it.copy(lastStatusBanner = "Watch App push failed: ${err.message}") }
-                                }
-                        }
-                    }
-                    release.watchFaceApkUrl?.let { url ->
-                        updateChecker.downloadApkViaDownloadManager(
-                            applicationContext, url, "PKWalker-$tag-watch-face.apk", "PKWalker Watch Face $tag"
-                        ).onSuccess { file ->
-                            syncClient.sendApkToWatchViaChannel(WearSyncContract.PATH_UPDATE_CHANNEL_WATCH_FACE, file)
-                                .onSuccess { pushed++ }
-                                .onFailure { err ->
-                                    repository.update { it.copy(lastStatusBanner = "Watch Face push failed: ${err.message}") }
-                                }
-                        }
-                    }
-                    if (pushed > 0) {
-                        showUpdateDialog = false
-                        repository.update {
-                            it.copy(lastStatusBanner = "Sent $pushed APK(s) to watch! Confirm installation on your watch screen.")
-                        }
-                    } else if (release.watchAppApkUrl == null && release.watchFaceApkUrl == null) {
-                        openReleasesBrowser(release.htmlUrl)
-                    }
-                    updateDownloadBusy = false
                 }
             }
 
@@ -1339,6 +1365,145 @@ class MainActivity : ComponentActivity() {
                                             state = state,
                                             remoteFiles = remoteEntries,
                                             ftpBusy = ftpBusy,
+                                            loadedSave = loadedSave,
+                                            stagedSaveEdits = stagedSaveEdits,
+                                            saveBusy = saveBusy,
+                                            saveErrorMessage = saveErrorMessage,
+                                            saveBackups = saveBackups,
+                                            onLinkSaveFile = {
+                                                linkSaveLauncher.launch(arrayOf("*/*"))
+                                            },
+                                            onSelectLinkedSave = { uriStr ->
+                                                scope.launch {
+                                                    repository.setActiveLinkedSave(uriStr)
+                                                    loadSaveFromUri(uriStr, makeActive = true, showBanner = true)
+                                                }
+                                            },
+                                            onUnlinkSave = handleUnlinkSave,
+                                            onReloadActiveSave = {
+                                                val uriStr = state.activeLinkedSaveUri ?: return@TransfersScreen
+                                                scope.launch {
+                                                    loadSaveFromUri(uriStr, makeActive = true, showBanner = true)
+                                                }
+                                            },
+                                            onCopySlotToPkWalker = { mon ->
+                                                scope.launch {
+                                                    val copyMon = mon.copy(id = UUID.randomUUID().toString())
+                                                    repository.applySaveTransferToBox(
+                                                        added = listOf(copyMon),
+                                                        removedIds = emptySet(),
+                                                        statusBanner = "Copied ${copyMon.nickname} to PKWalker Box (save untouched)."
+                                                    )
+                                                }
+                                            },
+                                            onStageSaveEdit = { newAction ->
+                                                fun slotKey(a: SaveEditAction): Pair<Int, Int> = when (a) {
+                                                    is SaveEditAction.WithdrawToPkWalker -> a.boxIndex to a.slotIndex
+                                                    is SaveEditAction.DepositFromPkWalker -> a.boxIndex to a.slotIndex
+                                                    is SaveEditAction.SwapWithPkWalker -> a.boxIndex to a.slotIndex
+                                                }
+                                                val key = slotKey(newAction)
+                                                stagedSaveEdits = stagedSaveEdits.filterNot { slotKey(it) == key } + newAction
+                                            },
+                                            onCancelSlotSaveEdit = { boxIdx, slotIdx ->
+                                                stagedSaveEdits = stagedSaveEdits.filterNot { act ->
+                                                    when (act) {
+                                                        is SaveEditAction.WithdrawToPkWalker -> act.boxIndex == boxIdx && act.slotIndex == slotIdx
+                                                        is SaveEditAction.DepositFromPkWalker -> act.boxIndex == boxIdx && act.slotIndex == slotIdx
+                                                        is SaveEditAction.SwapWithPkWalker -> act.boxIndex == boxIdx && act.slotIndex == slotIdx
+                                                    }
+                                                }
+                                            },
+                                            onClearStagedSaveEdits = { stagedSaveEdits = emptyList() },
+                                            onCommitStagedSaveEdits = {
+                                                val currentLoaded = loadedSave ?: return@TransfersScreen
+                                                if (stagedSaveEdits.isEmpty()) return@TransfersScreen
+                                                scope.launch {
+                                                    saveBusy = true
+                                                    saveErrorMessage = null
+                                                    try {
+                                                        safeSaveManager.commitEditsSafely(
+                                                            uri = Uri.parse(currentLoaded.uriString),
+                                                            loaded = currentLoaded,
+                                                            actions = stagedSaveEdits
+                                                        ).onSuccess { res ->
+                                                            loadedSave = res.updatedLoadedSave
+                                                            stagedSaveEdits = emptyList()
+                                                            lastAutoLoadedUri = res.updatedLoadedSave.uriString
+                                                            lastAutoLoadedTick = currentResumeTick
+                                                            repository.addOrUpdateLinkedSave(
+                                                                LinkedSaveProfile(
+                                                                    uriString = res.updatedLoadedSave.uriString,
+                                                                    displayName = res.updatedLoadedSave.displayName,
+                                                                    formatLabel = res.updatedLoadedSave.snapshot.format.displayName,
+                                                                    lastReadEpochMs = System.currentTimeMillis(),
+                                                                    lastSha256 = res.updatedLoadedSave.snapshot.sha256
+                                                                ),
+                                                                makeActive = true
+                                                            )
+                                                            repository.applySaveTransferToBox(
+                                                                added = res.applied.withdrawnPokemon,
+                                                                removedIds = res.applied.depositedPokemonIds,
+                                                                statusBanner = "Save-Sync committed (${res.applied.withdrawnPokemon.size} received, ${res.applied.depositedPokemonIds.size} sent). Backup saved!"
+                                                            )
+                                                            saveBackups = safeSaveManager.listBackups(res.updatedLoadedSave.displayName)
+                                                        }.onFailure { err ->
+                                                            if (err is CancellationException) throw err
+                                                            saveErrorMessage = err.message ?: "Commit aborted."
+                                                            repository.update {
+                                                                it.copy(lastStatusBanner = "Save-Sync write aborted: ${err.message}")
+                                                            }
+                                                        }
+                                                    } finally {
+                                                        saveBusy = false
+                                                    }
+                                                }
+                                            },
+                                            onCreateManualSaveBackup = {
+                                                val currentLoaded = loadedSave ?: return@TransfersScreen
+                                                scope.launch {
+                                                    saveBusy = true
+                                                    try {
+                                                        safeSaveManager.createManualBackup(currentLoaded)
+                                                            .onSuccess { bk ->
+                                                                saveBackups = safeSaveManager.listBackups(currentLoaded.displayName)
+                                                                repository.update {
+                                                                    it.copy(lastStatusBanner = "Created verified backup: ${bk.fileName}")
+                                                                }
+                                                            }
+                                                            .onFailure { err ->
+                                                                saveErrorMessage = err.message
+                                                            }
+                                                    } finally {
+                                                        saveBusy = false
+                                                    }
+                                                }
+                                            },
+                                            onRefreshSaveBackups = {
+                                                scope.launch {
+                                                    saveBackups = safeSaveManager.listBackups(loadedSave?.displayName)
+                                                }
+                                            },
+                                            onRestoreSaveBackup = { bk ->
+                                                val targetUri = state.activeLinkedSaveUri ?: return@TransfersScreen
+                                                scope.launch {
+                                                    saveBusy = true
+                                                    saveErrorMessage = null
+                                                    try {
+                                                        safeSaveManager.restoreBackupToUri(bk.absolutePath, Uri.parse(targetUri))
+                                                            .onSuccess { msg ->
+                                                                loadSaveFromUri(targetUri, makeActive = true, showBanner = false)
+                                                                repository.update { it.copy(lastStatusBanner = msg) }
+                                                            }
+                                                            .onFailure { err ->
+                                                                if (err is CancellationException) throw err
+                                                                saveErrorMessage = err.message
+                                                            }
+                                                    } finally {
+                                                        saveBusy = false
+                                                    }
+                                                }
+                                            },
                                             onImportLocalFile = {
                                                 importFileLauncher.launch(arrayOf("*/*"))
                                             },
@@ -1503,6 +1668,13 @@ class MainActivity : ComponentActivity() {
                                             onToggleOptInPushWatchUpdates = { enabled ->
                                                 scope.launch { repository.setOptInPushWatchUpdates(enabled) }
                                             },
+                                            onToggleSaveSync = { enabled ->
+                                                scope.launch { repository.setSaveSyncEnabled(enabled) }
+                                            },
+                                            onLinkSaveFile = {
+                                                linkSaveLauncher.launch(arrayOf("*/*"))
+                                            },
+                                            onRemoveLinkedSave = handleUnlinkSave,
                                             onOpenWatchUpdateDialog = { showWatchUpdateDialog = true },
                                             onCheckForUpdates = runManualUpdateCheck,
                                             onOpenReleasesPage = {
@@ -1570,92 +1742,23 @@ class MainActivity : ComponentActivity() {
                     )
 
                     if (showWatchUpdateDialog) {
-                        val wInfo = state.watchVersionInfo
-                        val watchStatus = state.watchUpdateStatus
-                        val isLegacyWatch = connectedWatches.isNotEmpty() && wInfo == null && state.watchLastContactEpochMs > 0L
-                        AlertDialog(
-                            onDismissRequest = { if (!watchPushBusy) showWatchUpdateDialog = false },
-                            title = { Text("Update Watch (${connectedWatches.joinToString().ifBlank { "No Watch Connected" }})") },
-                            text = {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.verticalScroll(rememberScrollState())
-                                ) {
-                                    Text(
-                                        text = "Phone Version: v${BuildConfig.VERSION_NAME}",
-                                        fontWeight = FontWeight.Bold,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Text(
-                                        text = when {
-                                            wInfo != null -> "Watch App: v${wInfo.watchAppVersionName}" +
-                                                (wInfo.watchFaceVersionName?.let { " • Watch Face: v$it" } ?: "")
-                                            connectedWatches.isNotEmpty() -> "Watch Version: v1.3.1 or earlier (pre-receiver build)"
-                                            else -> "Pair/connect your Wear OS watch via Bluetooth to push updates."
-                                        },
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                    if (isLegacyWatch) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = "Note: Direct phone-to-watch APK push requires Watch App v1.3.5+ already listening on the watch. If your watch is still on v1.3.1 or earlier, install Watch App + Watch Face v1.3.5 once via ADB / GitHub Releases; after that, all future updates push straight from your phone.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                modifier = Modifier.padding(10.dp)
-                                            )
-                                        }
-                                    }
-                                    if (watchStatus != null) {
-                                        Text(
-                                            text = "Watch Status (${watchStatus.target}): ${watchStatus.message}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                    if (hasBundledWatchApks) {
-                                        Button(
-                                            enabled = !watchPushBusy && connectedWatches.isNotEmpty(),
-                                            onClick = { pushBundledWatchTarget(true) },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                if (watchPushBusy) "Pushing..." else "1. Push Watch Face (v${BuildConfig.VERSION_NAME})"
-                                            )
-                                        }
-                                        Button(
-                                            enabled = !watchPushBusy && connectedWatches.isNotEmpty(),
-                                            onClick = { pushBundledWatchTarget(false) },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                if (watchPushBusy) "Pushing..." else "2. Push Watch App (v${BuildConfig.VERSION_NAME})"
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "Bundled watch APKs are included in release builds. Use GitHub Releases on debug builds.",
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                    TextButton(
-                                        enabled = !watchPushBusy,
-                                        onClick = { openReleasesBrowser(GitHubUpdateChecker.RELEASES_PAGE_URL) }
-                                    ) {
-                                        Text("Open GitHub Releases (Manual APKs)")
-                                    }
-                                }
+                        WatchAdbUpdateDialog(
+                            state = state,
+                            connectedWatchNames = connectedWatches,
+                            hasBundledWatchApks = hasBundledWatchApks,
+                            availableRelease = availableUpdate,
+                            updateChecker = updateChecker,
+                            onPersistWatchAdb = { host, paired ->
+                                scope.launch { repository.recordAdbWatchInfo(host, paired) }
                             },
-                            confirmButton = {
-                                TextButton(
-                                    enabled = !watchPushBusy,
-                                    onClick = { showWatchUpdateDialog = false }
-                                ) {
-                                    Text("Close")
-                                }
-                            }
+                            onRefreshWatchVersion = {
+                                scope.launch { syncClient.requestWatchVersionInfo() }
+                            },
+                            onOpenReleasesPage = openReleasesBrowser,
+                            onStatusBanner = { msg ->
+                                scope.launch { repository.update { it.copy(lastStatusBanner = msg) } }
+                            },
+                            onDismiss = { showWatchUpdateDialog = false }
                         )
                     }
 
@@ -1678,7 +1781,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Text(
                                         text = if (hasWatchPaired) {
-                                            "Connected watch detected (${connectedWatches.joinToString()}). You can install the Phone APK via PackageInstaller and optionally push the Watch App & Watch Face APKs directly to your watch via Wear Data Layer (or download all 3 from GitHub Releases)."
+                                            "Connected watch detected (${connectedWatches.joinToString()}). Install the Phone APK via PackageInstaller, then use the built-in Wireless ADB updater to install Watch Face & Watch App directly over Wi-Fi."
                                         } else {
                                             "Standalone Phone Mode: download the updated Phone APK via DownloadManager and install with Android PackageInstaller, or view the release on GitHub."
                                         },
@@ -1692,15 +1795,14 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     if (hasWatchPaired) {
-                                        if (dialogRelease.watchAppApkUrl != null || dialogRelease.watchFaceApkUrl != null) {
-                                            TextButton(
-                                                enabled = !updateDownloadBusy,
-                                                onClick = { pushWatchUpdateApks(dialogRelease) }
-                                            ) {
-                                                Text(
-                                                    if (updateDownloadBusy) "Working..." else "Push Watch App & Face to Watch"
-                                                )
+                                        TextButton(
+                                            enabled = !updateDownloadBusy,
+                                            onClick = {
+                                                showUpdateDialog = false
+                                                showWatchUpdateDialog = true
                                             }
+                                        ) {
+                                            Text("Update Watch via Wireless ADB")
                                         }
                                         TextButton(
                                             enabled = !updateDownloadBusy,
@@ -1825,7 +1927,7 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         val widgetAction = intent.getStringExtra(EXTRA_WIDGET_ACTION)
         if (!widgetAction.isNullOrBlank()) {
-            pendingWidgetAction.value = widgetAction
+            widgetActionChannel.trySend(widgetAction)
             intent.removeExtra(EXTRA_WIDGET_ACTION)
         }
         val action = intent.action ?: return
@@ -1860,19 +1962,34 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleImportedUri(uri: Uri) {
-        kotlinx.coroutines.MainScope().launch {
-            pkForgeInterop.importFromUri(uri)
-                .onSuccess { pull ->
-                    if (pull.pokemon.isNotEmpty()) {
-                        repository.addPokemonToBox(pull.pokemon, pull.notes)
-                        repository.recordTransferEvent(pull.pokemon)
-                    } else {
-                        repository.update { it.copy(lastStatusBanner = pull.notes) }
-                    }
+        lifecycleScope.launch {
+            val isGameSave = withContext(Dispatchers.IO) {
+                pkForgeInterop.isSupportedGameSave(uri)
+            }
+            if (isGameSave) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
                 }
-                .onFailure { err ->
-                    repository.update { it.copy(lastStatusBanner = "Import error: ${err.message}") }
+                linkedSaveChannel.trySend(uri.toString())
+                return@launch
+            }
+            val res = withContext(Dispatchers.IO) {
+                pkForgeInterop.importFromUri(uri)
+            }
+            res.onSuccess { pull ->
+                if (pull.pokemon.isNotEmpty()) {
+                    repository.addPokemonToBox(pull.pokemon, pull.notes)
+                    repository.recordTransferEvent(pull.pokemon)
+                } else {
+                    repository.update { it.copy(lastStatusBanner = pull.notes) }
                 }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                repository.update { it.copy(lastStatusBanner = "Import error: ${err.message}") }
+            }
         }
     }
 

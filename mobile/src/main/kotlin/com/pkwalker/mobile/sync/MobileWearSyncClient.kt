@@ -14,11 +14,8 @@ import com.pkwalker.shared.model.WeatherState
 import com.pkwalker.shared.sync.PkWalkerJson
 import com.pkwalker.shared.sync.SendPokemonCommand
 import com.pkwalker.shared.sync.WearSyncContract
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -47,28 +44,6 @@ class MobileWearSyncClient(private val context: Context) {
             nodes.forEach { node ->
                 messageClient.sendMessage(node.id, WearSyncContract.PATH_VERSION_INFO, byteArrayOf()).await()
             }
-        }
-    }
-
-    suspend fun sendApkToWatchViaChannel(channelPath: String, apkFile: File): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
-            val nodes = nodeClient.connectedNodes.await()
-            require(nodes.isNotEmpty()) { "No Wear OS watch connected." }
-            val channelClient = Wearable.getChannelClient(context)
-            nodes.forEach { node ->
-                val channel = channelClient.openChannel(node.id, channelPath).await()
-                try {
-                    channelClient.getOutputStream(channel).await().use { output ->
-                        apkFile.inputStream().use { input ->
-                            input.copyTo(output)
-                        }
-                        output.flush()
-                    }
-                } finally {
-                    runCatching { channelClient.close(channel).await() }
-                }
-            }
-            nodes.size
         }
     }
 

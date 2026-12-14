@@ -7,7 +7,6 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <package android:name="com.pkwalker.watchface" />
@@ -39,6 +38,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Legacy Jetpack Watch Face for Wear OS 3 (API 30-32); disabled on API 33+ where WFF runs -->
+        <service
+            android:name=".watchface.PkWalkerLegacyWatchFaceService"
+            android:enabled="@bool/enable_legacy_watchface"
+            android:exported="true"
+            android:label="@string/legacy_watch_face_name"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+                <category android:name="com.google.android.wearable.watchface.category.WATCH_FACE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/legacy_watch_face" />
+            <meta-data
+                android:name="com.google.android.wearable.watchface.preview"
+                android:resource="@drawable/ic_pkwalker_badge" />
+            <meta-data
+                android:name="com.google.android.wearable.watchface.preview_circular"
+                android:resource="@drawable/ic_pkwalker_badge" />
+        </service>
 
         <!-- Complication Data Sources consumed by :watchface -->
         <service
@@ -173,17 +194,12 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
-                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
                 <data
                     android:host="*"
                     android:pathPrefix="/pkwalker"
                     android:scheme="wear" />
             </intent-filter>
         </service>
-
-        <receiver
-            android:name=".update.WatchInstallResultReceiver"
-            android:exported="false" />
 
         <receiver
             android:name=".sensors.WatchBootAndUpdateReceiver"

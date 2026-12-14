@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PKWalker</string>
+    <string name="legacy_watch_face_name">PKWalker Watch Face</string>
     <string name="comp_pokemon_label">Partner Sprite</string>
     <string name="comp_steps_label">PKWalker Steps</string>
     <string name="comp_watts_label">PKWalker Watts</string>

@@ -33,9 +33,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +54,9 @@ import com.pkwalker.mobile.data.CompanionState
 import com.pkwalker.mobile.health.HealthConnectAvailability
 import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
 import com.pkwalker.mobile.transfer.ConsolePreset
+import com.pkwalker.mobile.transfer.LoadedLocalSave
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
+import com.pkwalker.mobile.transfer.SaveBackupRecord
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StepTrackingSource
@@ -60,6 +64,7 @@ import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.shared.model.TemperatureFormatter
 import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
+import com.pkwalker.shared.transfer.SaveEditAction
 
 @Composable
 fun WalkerDashboardScreen(
@@ -476,6 +481,23 @@ fun TransfersScreen(
     state: CompanionState,
     remoteFiles: List<RemoteEntryInfo>,
     ftpBusy: Boolean,
+    loadedSave: LoadedLocalSave?,
+    stagedSaveEdits: List<SaveEditAction>,
+    saveBusy: Boolean,
+    saveErrorMessage: String?,
+    saveBackups: List<SaveBackupRecord>,
+    onLinkSaveFile: () -> Unit,
+    onSelectLinkedSave: (String) -> Unit,
+    onUnlinkSave: (String) -> Unit,
+    onReloadActiveSave: () -> Unit,
+    onCopySlotToPkWalker: (WalkerPokemon) -> Unit,
+    onStageSaveEdit: (SaveEditAction) -> Unit,
+    onCancelSlotSaveEdit: (Int, Int) -> Unit,
+    onClearStagedSaveEdits: () -> Unit,
+    onCommitStagedSaveEdits: () -> Unit,
+    onCreateManualSaveBackup: () -> Unit,
+    onRefreshSaveBackups: () -> Unit,
+    onRestoreSaveBackup: (SaveBackupRecord) -> Unit,
     onImportLocalFile: () -> Unit,
     onExportBoxAsBank: () -> Unit,
     onImportShowdownText: (String) -> Unit,
@@ -487,6 +509,15 @@ fun TransfersScreen(
     onPullSwitchSysBotBase: (String) -> Unit
 ) {
     var showdownInput by remember { mutableStateOf("") }
+    var saveSyncExpanded by remember { mutableStateOf(false) }
+    var lastAutoExpandedUri by remember { mutableStateOf(loadedSave?.uriString) }
+    LaunchedEffect(loadedSave?.uriString) {
+        val currentUri = loadedSave?.uriString
+        if (currentUri != null && currentUri != lastAutoExpandedUri) {
+            saveSyncExpanded = true
+        }
+        lastAutoExpandedUri = currentUri
+    }
     val profile = state.ftpProfile
 
     LazyColumn(
@@ -495,155 +526,207 @@ fun TransfersScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Visual Local Save-Sync Bridge (GB/GBC/GBA/DS/3DS/PKSM)
+        item {
+            val saveSyncSubtitle = when {
+                loadedSave != null ->
+                    "${loadedSave.displayName} • Party ${loadedSave.snapshot.partyCount}/6, Boxed ${loadedSave.snapshot.totalStoredCount}"
+                state.linkedSaves.isNotEmpty() ->
+                    "${state.linkedSaves.size} linked save(s) • Tap to open"
+                else ->
+                    "GB/GBC, GBA, DS, 3DS & PKSM visual save manager"
+            }
+            CollapsibleSettingsCard(
+                title = "Visual Save-Sync Bridge",
+                subtitle = saveSyncSubtitle,
+                expanded = saveSyncExpanded,
+                onToggle = { saveSyncExpanded = !saveSyncExpanded }
+            ) {
+                SaveSyncSection(
+                    state = state,
+                    loadedSave = loadedSave,
+                    stagedEdits = stagedSaveEdits,
+                    saveBusy = saveBusy,
+                    saveErrorMessage = saveErrorMessage,
+                    backups = saveBackups,
+                    embeddedInCollapsible = true,
+                    onLinkSaveFile = onLinkSaveFile,
+                    onSelectLinkedSave = onSelectLinkedSave,
+                    onUnlinkSave = onUnlinkSave,
+                    onReloadActiveSave = onReloadActiveSave,
+                    onCopySlotToPkWalker = onCopySlotToPkWalker,
+                    onStageEdit = onStageSaveEdit,
+                    onCancelSlotEdit = onCancelSlotSaveEdit,
+                    onClearStagedEdits = onClearStagedSaveEdits,
+                    onCommitStagedEdits = onCommitStagedSaveEdits,
+                    onCreateManualBackup = onCreateManualSaveBackup,
+                    onRefreshBackups = onRefreshSaveBackups,
+                    onRestoreBackup = onRestoreSaveBackup
+                )
+            }
+        }
+
         // 1. PKForge & Local File Interop
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("PKForge & Local Save Interop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Works with official PKForge (github.com/sofianeelhor/PKForge). Import .pk4–.pk9, PKSM .bnk banks, or Showdown pastes.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = "Legality Reminder: If you swapped a companion's moves in PKWalker, verify its moveset is legal for the target game before transferring back.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onImportLocalFile) { Text("Import .pk* / .bnk / .sav") }
-                        FilledTonalButton(onClick = onExportBoxAsBank) { Text("Export Box (.bnk)") }
-                    }
-                    OutlinedTextField(
-                        value = showdownInput,
-                        onValueChange = { showdownInput = it },
-                        label = { Text("Paste PKForge / Showdown Set") },
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            if (showdownInput.isNotBlank()) {
-                                onImportShowdownText(showdownInput)
-                                showdownInput = ""
-                            }
-                        }
-                    ) { Text("Import Showdown Text") }
+            CollapsibleSettingsCard(
+                title = "PKForge & Local Save Interop",
+                subtitle = "Import .pk4–.pk9, PKSM .bnk banks, or Showdown sets",
+                initiallyExpanded = false
+            ) {
+                Text(
+                    text = "Works with official PKForge (github.com/sofianeelhor/PKForge). Import .pk4–.pk9, PKSM .bnk banks, or Showdown pastes.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = "Legality Reminder: If you swapped a companion's moves in PKWalker, verify its moveset is legal for the target game before transferring back.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    fontWeight = FontWeight.Medium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onImportLocalFile) { Text("Import .pk* / .bnk") }
+                    FilledTonalButton(onClick = onExportBoxAsBank) { Text("Export Box (.bnk)") }
                 }
+                OutlinedTextField(
+                    value = showdownInput,
+                    onValueChange = { showdownInput = it },
+                    label = { Text("Paste PKForge / Showdown Set") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = {
+                        if (showdownInput.isNotBlank()) {
+                            onImportShowdownText(showdownInput)
+                            showdownInput = ""
+                        }
+                    }
+                ) { Text("Import Showdown Text") }
             }
         }
 
         // 2. Modded 3DS / DSi / Switch Wi-Fi FTP Bridge
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Console Wi-Fi Bridge (3DS / DSi / Switch)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Before pushing back to 3DS, DSi, or Switch saves, double-check any moves modified in PKWalker for game legality.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ConsolePreset.entries.forEach { preset ->
-                            val selected = profile.preset == preset
-                            if (selected) {
-                                Button(onClick = {}) { Text(preset.name.removePrefix("NINTENDO_")) }
-                            } else {
-                                OutlinedButton(
-                                    onClick = {
-                                        onUpdateProfile(
-                                            profile.copy(
-                                                preset = preset,
-                                                port = preset.defaultPort,
-                                                remoteDirectory = preset.defaultRemoteDir
-                                            )
+            val wifiSubtitle = if (remoteFiles.isNotEmpty()) {
+                "${profile.preset.name.removePrefix("NINTENDO_")} • ${remoteFiles.size} remote item(s)"
+            } else {
+                "${profile.preset.name.removePrefix("NINTENDO_")} • ${profile.host.ifBlank { "Tap to configure" }}"
+            }
+            CollapsibleSettingsCard(
+                title = "Console Wi-Fi Bridge (3DS / DSi / Switch)",
+                subtitle = wifiSubtitle,
+                initiallyExpanded = false
+            ) {
+                Text(
+                    text = "Before pushing back to 3DS, DSi, or Switch saves, double-check any moves modified in PKWalker for game legality.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    fontWeight = FontWeight.Medium
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ConsolePreset.entries.forEach { preset ->
+                        val selected = profile.preset == preset
+                        if (selected) {
+                            Button(onClick = {}) { Text(preset.name.removePrefix("NINTENDO_")) }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    onUpdateProfile(
+                                        profile.copy(
+                                            preset = preset,
+                                            port = preset.defaultPort,
+                                            remoteDirectory = preset.defaultRemoteDir
                                         )
-                                    }
-                                ) { Text(preset.name.removePrefix("NINTENDO_")) }
-                            }
-                        }
-                    }
-                    Text(profile.preset.helpNotes, style = MaterialTheme.typography.bodySmall)
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = profile.host,
-                            onValueChange = { onUpdateProfile(profile.copy(host = it)) },
-                            label = { Text("Console IP") },
-                            modifier = Modifier.weight(2f)
-                        )
-                        OutlinedTextField(
-                            value = profile.port.toString(),
-                            onValueChange = {
-                                val p = it.toIntOrNull() ?: profile.port
-                                onUpdateProfile(profile.copy(port = p))
-                            },
-                            label = { Text("FTP Port") },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    OutlinedTextField(
-                        value = profile.remoteDirectory,
-                        onValueChange = { onUpdateProfile(profile.copy(remoteDirectory = it)) },
-                        label = { Text("Remote Folder") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !ftpBusy, onClick = onTestFtp) {
-                            Text(if (ftpBusy) "Connecting..." else "Connect & List")
-                        }
-                        FilledTonalButton(enabled = !ftpBusy, onClick = onPushBoxToConsoleFtp) {
-                            Text("Push Box .bnk")
-                        }
-                    }
-
-                    if (profile.preset == ConsolePreset.NINTENDO_SWITCH) {
-                        HorizontalDivider()
-                        Text("Optional Live Switch RAM (sys-botbase :6000)", fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onPingSwitchSysBotBase(profile.host) }) {
-                                Text("Ping :6000")
-                            }
-                            OutlinedButton(onClick = { onPullSwitchSysBotBase(profile.host) }) {
-                                Text("Peek Slot 1")
-                            }
+                                    )
+                                }
+                            ) { Text(preset.name.removePrefix("NINTENDO_")) }
                         }
                     }
                 }
-            }
-        }
+                Text(profile.preset.helpNotes, style = MaterialTheme.typography.bodySmall)
 
-        if (remoteFiles.isNotEmpty()) {
-            item {
-                Text("Remote Files in ${profile.remoteDirectory}", fontWeight = FontWeight.Bold)
-            }
-            items(remoteFiles) { entry ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text((if (entry.isDirectory) "📁 " else "📄 ") + entry.name, fontWeight = FontWeight.Medium)
-                            if (!entry.isDirectory) {
-                                Text("${entry.sizeBytes} bytes", style = MaterialTheme.typography.bodySmall)
-                            }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = profile.host,
+                        onValueChange = { onUpdateProfile(profile.copy(host = it)) },
+                        label = { Text("Console IP") },
+                        modifier = Modifier.weight(2f)
+                    )
+                    OutlinedTextField(
+                        value = profile.port.toString(),
+                        onValueChange = {
+                            val p = it.toIntOrNull() ?: profile.port
+                            onUpdateProfile(profile.copy(port = p))
+                        },
+                        label = { Text("FTP Port") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = profile.remoteDirectory,
+                    onValueChange = { onUpdateProfile(profile.copy(remoteDirectory = it)) },
+                    label = { Text("Remote Folder") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = !ftpBusy, onClick = onTestFtp) {
+                        Text(if (ftpBusy) "Connecting..." else "Connect & List")
+                    }
+                    FilledTonalButton(enabled = !ftpBusy, onClick = onPushBoxToConsoleFtp) {
+                        Text("Push Box .bnk")
+                    }
+                }
+
+                if (profile.preset == ConsolePreset.NINTENDO_SWITCH) {
+                    HorizontalDivider()
+                    Text("Optional Live Switch RAM (sys-botbase :6000)", fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onPingSwitchSysBotBase(profile.host) }) {
+                            Text("Ping :6000")
                         }
-                        if (entry.isDirectory) {
-                            OutlinedButton(
-                                onClick = {
-                                    val nextDir = profile.remoteDirectory.trimEnd('/') + "/" + entry.name
-                                    onUpdateProfile(profile.copy(remoteDirectory = nextDir))
-                                    onTestFtp()
+                        OutlinedButton(onClick = { onPullSwitchSysBotBase(profile.host) }) {
+                            Text("Peek Slot 1")
+                        }
+                    }
+                }
+
+                if (remoteFiles.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Remote Files in ${profile.remoteDirectory}", fontWeight = FontWeight.Bold)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        remoteFiles.forEach { entry ->
+                            Surface(
+                                tonalElevation = 2.dp,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text((if (entry.isDirectory) "📁 " else "📄 ") + entry.name, fontWeight = FontWeight.Medium)
+                                        if (!entry.isDirectory) {
+                                            Text("${entry.sizeBytes} bytes", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                    if (entry.isDirectory) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val nextDir = profile.remoteDirectory.trimEnd('/') + "/" + entry.name
+                                                onUpdateProfile(profile.copy(remoteDirectory = nextDir))
+                                                onTestFtp()
+                                            }
+                                        ) { Text("Open") }
+                                    } else {
+                                        Button(onClick = { onPullRemoteFile(entry) }) { Text("Pull") }
+                                    }
                                 }
-                            ) { Text("Open") }
-                        } else {
-                            Button(onClick = { onPullRemoteFile(entry) }) { Text("Pull") }
+                            }
                         }
                     }
                 }
@@ -673,6 +756,9 @@ fun SpritesAndSettingsScreen(
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onToggleOptInAutoUpdate: (Boolean) -> Unit,
     onToggleOptInPushWatchUpdates: (Boolean) -> Unit,
+    onToggleSaveSync: (Boolean) -> Unit,
+    onLinkSaveFile: () -> Unit,
+    onRemoveLinkedSave: (String) -> Unit,
     onOpenWatchUpdateDialog: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onOpenReleasesPage: () -> Unit,
@@ -770,6 +856,67 @@ fun SpritesAndSettingsScreen(
                         checked = state.unlockAllCourses,
                         onCheckedChange = onToggleUnlockAllCourses
                     )
+                }
+            }
+        }
+        item {
+            CollapsibleSettingsCard(
+                title = "Local Save-Sync",
+                subtitle = if (state.saveSyncEnabled) {
+                    "Auto-read ON • ${state.linkedSaves.size} linked save(s)"
+                } else {
+                    "Off • ${state.linkedSaves.size} linked save(s)"
+                }
+            ) {
+                Text(
+                    text = "When enabled, PKWalker performs a read-only checksum-verified scan of your active linked save whenever you open the app so Transfers is ready right away. Saves are never written until you explicitly commit staged transfers.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-Read Save on App Open", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Strictly read-only with live file-stability checks.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = state.saveSyncEnabled,
+                        onCheckedChange = onToggleSaveSync
+                    )
+                }
+                Button(
+                    onClick = onLinkSaveFile,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Link Save (GB/GBC/GBA/DS/3DS/BNK)")
+                }
+                if (state.linkedSaves.isNotEmpty()) {
+                    HorizontalDivider()
+                    state.linkedSaves.forEach { prof ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(prof.displayName, fontWeight = FontWeight.SemiBold)
+                                Text(prof.formatLabel, style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedButton(
+                                onClick = { onRemoveLinkedSave(prof.uriString) },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                )
+                            ) {
+                                Text("Unlink")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -881,9 +1028,9 @@ fun SpritesAndSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Push Watch Updates (Wear Data Layer)", fontWeight = FontWeight.SemiBold)
+                            Text("Built-In Wireless ADB Watch Updater", fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = "Streams Watch App & Watch Face APKs directly to your paired watch via ChannelClient and opens the watch installer (confirm prompt on watch).",
+                                text = "Use PKWalker's built-in Wireless ADB installer to push Watch App & Watch Face APKs from your phone over Wi-Fi without needing a PC.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -915,12 +1062,12 @@ fun SpritesAndSettingsScreen(
                     ) {
                         Text(if (updateBusy) "Checking..." else "Check for Updates", maxLines = 1)
                     }
-                    if (hasBundledWatchApks) {
+                    if (hasBundledWatchApks || state.optInPushWatchUpdates) {
                         FilledTonalButton(
                             onClick = onOpenWatchUpdateDialog,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Push Bundled Watch Update (v${BuildConfig.VERSION_NAME})", maxLines = 1)
+                            Text("Update Watch via Wireless ADB (v${BuildConfig.VERSION_NAME})", maxLines = 1)
                         }
                     }
                     Row(
@@ -947,19 +1094,28 @@ fun SpritesAndSettingsScreen(
 }
 
 @Composable
-private fun CollapsibleSettingsCard(
+internal fun CollapsibleSettingsCard(
     title: String,
     subtitle: String,
     initiallyExpanded: Boolean = false,
+    expanded: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    var internalExpanded by remember { mutableStateOf(initiallyExpanded) }
+    val isExpanded = expanded ?: internalExpanded
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .clickable {
+                        if (onToggle != null) {
+                            onToggle()
+                        } else {
+                            internalExpanded = !internalExpanded
+                        }
+                    }
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -973,11 +1129,11 @@ private fun CollapsibleSettingsCard(
                     )
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand"
+                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand"
                 )
             }
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(visible = isExpanded) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

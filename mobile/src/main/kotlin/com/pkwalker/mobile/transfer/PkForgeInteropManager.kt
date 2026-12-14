@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.pkwalker.shared.catalog.SpriteEntryKey
 import com.pkwalker.shared.catalog.SpriteFilenameParser
 import com.pkwalker.shared.model.WalkerPokemon
+import com.pkwalker.shared.transfer.GameSaveBridge
 import com.pkwalker.shared.transfer.PkFileParser
 import com.pkwalker.shared.transfer.PksmBankParser
 import com.pkwalker.shared.transfer.SaveFileInspector
@@ -57,10 +58,20 @@ class PkForgeInteropManager(private val context: Context) {
                         notes = "Imported ${showdownMons.size} companions from Showdown text."
                     )
                 } else {
+                    val note = when (kind) {
+                        SaveKind.GEN1_2_GB,
+                        SaveKind.GEN3_GBA,
+                        SaveKind.GEN4_NDS,
+                        SaveKind.GEN5_NDS,
+                        SaveKind.GEN6_7_3DS ->
+                            "Detected ${kind.label}. Open it via Link Save File in the Visual Save-Sync Bridge above."
+                        else ->
+                            "Detected ${kind.label}. Export individual .pk* or .bnk from PKForge to send to watch."
+                    }
                     TransferPullResult(
                         sourceLabel = fileName,
                         pokemon = emptyList(),
-                        notes = "Detected ${kind.label}. Export individual .pk* or .bnk from PKForge to send to watch."
+                        notes = note
                     )
                 }
             }
@@ -122,6 +133,18 @@ class PkForgeInteropManager(private val context: Context) {
         }
         result
     }
+
+    fun isSupportedGameSave(uri: Uri): Boolean = runCatching {
+        val fileName = resolveDisplayName(uri) ?: "save.sav"
+        val lower = fileName.lowercase()
+        if (lower.endsWith(".bnk") || lower.matches(Regex(".*\\.p[kba][4-9]$"))) {
+            return@runCatching false
+        }
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: return@runCatching false
+        if (PksmBankParser.isPksmBank(bytes)) return@runCatching false
+        GameSaveBridge.parseSave(bytes, fileName).isSuccess
+    }.getOrDefault(false)
 
     private fun resolveDisplayName(uri: Uri): String? {
         if (uri.scheme == "content") {
