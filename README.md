@@ -34,7 +34,7 @@ PKWalker has an official Discord Community server now! Join here - https://disco
 
 ## Overview
 
-**PKWalker** brings the classic handheld step-walking experience to modern Wear OS smartwatches (Wear OS 3.0 through Wear OS 6+) and Android phones. Your smartwatch acts as a live pedometer, watch face, and minigame device—or you can run the full experience standalone on your phone or via Health Connect for step-only trackers—while the Android companion app serves as your storage Box, **PKDex**, **3v3 Route Battles** arena, **PKPark** habitat, **Awards** hub, **Visual Local Save-Sync Bridge** (Gen 1–7 + PKSM `.bnk`), **PKForge** file bridge, **3DS / DSi / Switch** Wi-Fi transfer hub, and **Built-In Phone-to-Watch Wireless ADB Updater**.
+**PKWalker** brings the classic handheld step-walking experience to modern Wear OS smartwatches (Wear OS 3.0 through Wear OS 6+) and Android phones. Your smartwatch acts as a live pedometer, watch face, and minigame device, or you can run the full experience standalone on your phone or via Health Connect for step-only trackers, while the Android companion app serves as your storage Box, **PKDex**, **3v3 Route Battles** arena, **PKPark** habitat, **Awards** hub, **Visual Local Save-Sync Bridge** (Gen 1–7 + PKSM `.bnk`), **PKForge** file bridge, **3DS / DSi / Switch** Wi-Fi transfer hub, and **Built-In Phone-to-Watch Wireless ADB Updater**.
 
 > Tested on **Google Pixel Watch 3** and **Google Pixel 10 Pro Fold** (adaptive folded & unfolded layouts), and designed to scale cleanly across round Wear OS watches including the **Samsung Galaxy Watch** family (Wear OS 3.0–6+).
 
@@ -46,14 +46,14 @@ https://github.com/user-attachments/assets/3d9bf759-6331-48c8-a53b-1e4d838bcbe4
 
 ### Watch Face (`:watchface` & Built-In Wear OS 3 Legacy Watch Face)
 - **Watch Face Format v1 (`:watchface`, Wear OS 4.0+ / API 33+):** Declarative `android:hasCode="false"` watch face package supporting Wear OS 4, Wear OS 5, and Wear OS 6+ with zero background watch-face code overhead.
-- **Automatic Built-In Legacy Watch Face (`:wear`, Wear OS 3.0–3.2 / API 30–32):** Older Wear OS 3 watches receive an interactive Jetpack `CanvasRenderer2` watch face (`PkWalkerLegacyWatchFaceService`) bundled right inside the Watch App APK—and it automatically hides itself on Wear OS 4+ so only the WFF package appears.
+- **Automatic Built-In Legacy Watch Face (`:wear`, Wear OS 3.0–3.2 / API 30–32):** Older Wear OS 3 watches receive an interactive Jetpack `CanvasRenderer2` watch face (`PkWalkerLegacyWatchFaceService`) bundled right inside the Watch App APK-and it automatically hides itself on Wear OS 4+ so only the WFF package appears.
 - **2 Selectable Shell Themes:** Switch anytime between **Full-Color Edition** (two-tone handheld shell + matte retro sage LCD) and **4-Shade LCD** (classic monochrome olive).
 - **Minimal Burn-In-Safe AOD:** Drops shell fills and borders to pure `#000000` AMOLED black, matches AOD companion sprite sizing with clean aspect ratios, and applies minute-based pixel-shift protection across all AOD elements while keeping Time, Steps, Battery %, Watts, Weather, and your Partner Companion crisp.
 - **Living Partner Animation:** Partner sprites bounce, pace horizontally, and animate smoothly while active.
 - **3 Permanent Hardware Quick-Launch Buttons:** Tap **`◀ RDR`** (PK Radar, left), **`● BAG`** (Bag, Routes & Config, middle), or **`▶ DWS`** (Dowsing, right) directly on the watch face, with Battery % (top left), Weather (top right), synced PKWalker Stroll/Daily Steps (bottom left), and Watts (bottom right).
 
 ### Watch App (`:wear`, Wear OS 3.0+ / API 30+)
-- **Flexible Step Tracking & Health App Integration:** Choose between **Built-in Sensor** (works offline on every phone/watch via hardware `TYPE_STEP_COUNTER`) or **Health App** (pulls filtered steps from **Health Connect**—Samsung Health, Fitbit, Google Fit, Zepp/Amazfit, Mi Fitness, Garmin/Huawei via Health Sync—with automatic contributor labeling and per-source filtering, plus **Wear OS Health Services** `STEPS_DAILY` on your watch). Switch anytime between **Responsive Sync** and **Battery Saver** sync modes. Converts walking into **Watts** (`20 steps = 1W`) and **XP** (`1 step = 1 XP`, classic 1-level-per-stroll cap with an optional *Uncapped XP Mode*), synced 1:1 with the watch face.
+- **Flexible Step Tracking & Health App Integration:** Choose between **Built-in Sensor** (works offline on every phone/watch via hardware `TYPE_STEP_COUNTER`) or **Health App** (pulls filtered steps from **Health Connect**-Samsung Health, Fitbit, Google Fit, Zepp/Amazfit, Mi Fitness, Garmin/Huawei via Health Sync-with automatic contributor labeling and per-source filtering, plus **Wear OS Health Services** `STEPS_DAILY` on your watch). Switch anytime between **Responsive Sync** and **Battery Saver** sync modes. Converts walking into **Watts** (`20 steps = 1W`) and **XP** (`1 step = 1 XP`, classic 1-level-per-stroll cap with an optional *Uncapped XP Mode*), synced 1:1 with the watch face.
 - **PK Radar (`10W`):** Encounter and battle wild visitors (`Hit`, `Evade`, `Catch`) across all **1,025** species on their native routes with classic HP-based catch rates (`~17.56%` at 4 HP, `~28.75%` at 3 HP, `~49.30%` at 2 HP, `~91.27%` at 1 HP) and authentic simultaneous `Hit`/`Evade`/`Flee` combat outcomes (up to 3 visitors per stroll).
 - **Dowsing Machine (`3W`):** Search 6 grass patches with 2 tries and `"It's near!"` / `"It's far away..."` proximity hints (up to 3 items per stroll).
 - **Hourly Wake Gift & Bored System:** On wake/open (once every 60 minutes, 40% trigger chance), partners gift items from index `0..8` of the active route's 10-item table based on hourly steps (`>= 500`), award `+50W` if holding 3 items, share friendship-scaled Watts (`10W–50W`), or give a bored comment after an hour with `< 50` steps.
@@ -67,10 +67,10 @@ https://github.com/user-attachments/assets/3d9bf759-6331-48c8-a53b-1e4d838bcbe4
 - **Original Trainer (OT) Onboarding & Profile:** Prompts for your OT name on first boot (backfilling existing Box companions) and lets you update OT in Settings afterward for newly caught companions.
 - **Visual Local Save-Sync Bridge (Gen 1–7 + PKSM `.bnk`):** Link GB/GBC (`.sav`/`.srm`), GBA (`.sav`/`.srm`), DS/DSi (`.sav`/`.dsv`), 3DS decrypted (`main`/`.dat`/`.bin`/`.sav`), and PKSM (`.bnk`) save files directly in **Transfers** to visually inspect Party & Boxes (`4×5` for GB/GBC, `5×6` for GBA/DS/3DS/Bank), stage safe two-way transfers, or cleanly **Unlink (`×`)** saves anytime without touching your files on disk.
 - **National Index Box Grid, Bag, Evolutions & Legal Move Swapper:** Displays uniform-height companion cards in National Index order alongside your **Item Bag** (with **Use** buttons for Rare Candies and Evolution Stones). Tapping any companion opens IVs, EVs, Nature, Ability, Gender/Variant notes, steps walked, Friendship, **Give / Take Held Item**, multi-branch **Evolutions** (level, steps-boosted friendship, real-time Day/Night, real-world Weather, Evolution Stones), **Rename**, manual `0–3` **Team** assignment, safe **Release confirmation dialog**, and a Gen IX / latest legal level-up Move Swapper.
-- **PKDex (`#0001–#1025`):** Toggle between **Discovered** (companions you have encountered or caught and where you found them) and **All** (all 1,025 companions with silhouette sprites—both procedural and custom packs—and route location hints for undiscovered entries).
+- **PKDex (`#0001–#1025`):** Toggle between **Discovered** (companions you have encountered or caught and where you found them) and **All** (all 1,025 companions with silhouette sprites-both procedural and custom packs-and route location hints for undiscovered entries).
 - **3v3 Route Battles:** Assemble up to a 3-companion team from your Box and challenge route-scaled trainers in **Free Entry (50% XP, 0W)** or **Watt-Boosted Battle (15W entry, 100% XP, 3–8W return on win, plus a bonus Handheld encounter trigger with 1% shiny rate when stroll slots `< 3`)**, featuring live **Held Item** effects (*Quick Claw*, *Oran/Sitrus Berries*, *Leftovers*, *Choice Band/Specs/Scarf*, *Focus Sash*, etc.), procedural Canvas battle animations, and strict **Moves / Switch** controls.
 - **PKPark:** Display up to **30** Box companions in 4 selectable pixel-art habitats (*Sunlit Commons*, *Lakeside Pond*, *Autumn Woods*, *Starlit Clearing*) with wandering 2-frame sprites, thought bubbles, and an interactive **Field Journal**.
-- **Awards / Achievements Hub:** Tracks steps, Watts, discovery (`Caught Something Rare`, `Caught Something Legendary`, `Sparkling Find`), **PKDex** milestones, companion **Evolution** milestones, companion hours (`5h / 10h / 50h / 100h`), Route Battle & Watt-Boosted victories, companion level milestones (`Lv.60 / 80 / 100`), full 3v3 squad level milestones (`Lv.60+ / 80+ / 100`), first transfer, PKPark curator, and every Watt-gated route unlock across watch and phone—structured for future retroactive Google Play Games syncing.
+- **Awards / Achievements Hub:** Tracks steps, Watts, discovery (`Caught Something Rare`, `Caught Something Legendary`, `Sparkling Find`), **PKDex** milestones, companion **Evolution** milestones, companion hours (`5h / 10h / 50h / 100h`), Route Battle & Watt-Boosted victories, companion level milestones (`Lv.60 / 80 / 100`), full 3v3 squad level milestones (`Lv.60+ / 80+ / 100`), first transfer, PKPark curator, and every Watt-gated route unlock across watch and phone-structured for future retroactive Google Play Games syncing.
 - **GitHub Auto-Updater & Built-In Wireless ADB Watch Pusher:** Checks `xClouDuk/PKWalker` GitHub Releases automatically on launch (toggleable) or via **Settings -> Check for Updates** with optional opt-in GitHub auto-updating (`DownloadManager` + `PackageInstaller`), version-mismatch safety alerts, and a **Push Bundled Watch Update** tool inside **Settings** that pairs over Wireless ADB straight from your phone (no PC needed) and automatically skips `:watchface` on Wear OS 3 watches.
 
 ---
@@ -106,7 +106,7 @@ flowchart LR
 | **Android Phone / Foldable** | Android 8.0 (API 26)+ | Adaptive `NavigationBar` / `NavigationRail`, Widget, Standalone Mode, Health Connect |
 | **Wear OS 4 / 5 / 6 Watch** | Wear OS 4.0 (API 33)+ | Installs `:wear` Watch App + `:watchface` Watch Face Format v1 package |
 | **Wear OS 3.0–3.2 Watch** | Wear OS 3.0 (API 30–32) | Installs `:wear` Watch App only (automatically activates built-in Legacy Watch Face) |
-| **Step-Only Trackers & Watches** | Health Connect on Phone | Works with Samsung Health, Fitbit, Zepp/Amazfit, Mi Fitness, Garmin/Huawei (via Health Sync) using Phone **Health App** step tracking—no watch APK needed |
+| **Step-Only Trackers & Watches** | Health Connect on Phone | Works with Samsung Health, Fitbit, Zepp/Amazfit, Mi Fitness, Garmin/Huawei (via Health Sync) using Phone **Health App** step tracking-no watch APK needed |
 | **Visual Local Save-Sync** | Gen 1–7 & PKSM | GB/GBC (`.sav`/`.srm`), GBA (`.sav`/`.srm`), DS/DSi (`.sav`/`.dsv`), 3DS (`main`/`.dat`/`.bin`/`.sav`), PKSM (`.bnk`) |
 | **Modded 3DS / DSi / Switch** | FTPD / `sys-botbase` | Luma3DS + FTPD (`5000`), TWiLight Menu++ + FTPD (`5000`), Atmosphère + FTPD (`5000`) / `sys-botbase` (`6000`) |
 
@@ -147,7 +147,7 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 #### Step C: Install Watch APKs (Choose Option 1, 2, or 3)
 
 <details open>
-<summary><strong>Option 1 (Recommended): Push Straight From PKWalker Phone App — No PC or Extra Apps Needed</strong></summary>
+<summary><strong>Option 1 (Recommended): Push Straight From PKWalker Phone App - No PC or Extra Apps Needed</strong></summary>
 
 1. Open **PKWalker** on your phone -> tap **Settings** (gear icon) -> **About PKWalker & Updates**.
 2. Tap **Push Bundled Watch Update** (enabled automatically because both watch APKs are bundled inside the phone APK).
@@ -186,7 +186,7 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 6. **Install:**
    ```bash
    adb install -r PKWalker-v1.4.2-watch-app.apk
-   # Wear OS 4.0+ (API 33+) only — omit on Wear OS 3 watches:
+   # Wear OS 4.0+ (API 33+) only - omit on Wear OS 3 watches:
    adb install -r PKWalker-v1.4.2-watch-face.apk
    ```
    *(On Windows PowerShell, prefix with `.\adb` if `adb` is not in your system PATH.)*
@@ -198,7 +198,7 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 2. **Select the Watch Face:** Long-press your current watch face -> swipe right -> tap **Add watch face** -> scroll to **Downloaded** -> select **PKWalker** *(tap **Customize** anytime to switch between Full-Color Edition and 4-Shade LCD)*.
 3. **Allow Step Counting:** Open **PKWalker** once from your watch's app drawer and tap **Allow** when asked for Physical activity / Sensors.
 
-> **Upgrading from an earlier version?** Install the latest APKs right over your existing installs (`-r` / Android update prompt) without uninstalling—your Box companions, items, PKDex entries, PKPark residents, and Awards are preserved.
+> **Upgrading from an earlier version?** Install the latest APKs right over your existing installs (`-r` / Android update prompt) without uninstalling-your Box companions, items, PKDex entries, PKPark residents, and Awards are preserved.
 
 ---
 
@@ -235,7 +235,7 @@ The **Transfers** tab groups three collapsible transfer tools so you can open on
 
 ## Custom Sprite Packs
 
-PKWalker ships with built-in procedural retro pixel sprites so no copyrighted game assets are distributed. You can import your own PNG or ZIP sprite pack (supporting both normal `0025.png` and shiny `0025_shiny.png`, `#0001..#1025`) or clear all custom sprites anytime in **Settings**—see [docs/SPRITE_PACKS.md](docs/SPRITE_PACKS.md) for full details.
+PKWalker ships with built-in procedural retro pixel sprites so no copyrighted game assets are distributed. You can import your own PNG or ZIP sprite pack (supporting both normal `0025.png` and shiny `0025_shiny.png`, `#0001..#1025`) or clear all custom sprites anytime in **Settings**-see [docs/SPRITE_PACKS.md](docs/SPRITE_PACKS.md) for full details.
 
 ---
 
