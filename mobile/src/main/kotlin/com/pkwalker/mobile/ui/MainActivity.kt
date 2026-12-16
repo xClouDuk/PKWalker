@@ -1108,10 +1108,10 @@ class MainActivity : ComponentActivity() {
                                                         onCheckGift = {
                                                             scope.launch {
                                                                 val res = repository.checkPhoneWakeGift()
-                                                                if (res is WakeGiftResult.ItemGift || res is WakeGiftResult.WattsGift) {
+                                                                if (res !is WakeGiftResult.Cooldown) {
                                                                     latestGiftReveal = res
+                                                                    syncClient.pushPhoneSessionToWatch(res.session)
                                                                 }
-                                                                syncClient.pushPhoneSessionToWatch(res.session)
                                                             }
                                                         },
                                                         onStartRadar = {
@@ -2154,17 +2154,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.intValue++
-        lifecycleScope.launch {
-            runCatching {
-                val current = repository.current()
-                if (current.phoneWalkerModeEnabled && current.watchSession.activePokemon != null) {
-                    val gift = repository.checkPhoneWakeGift()
-                    if (gift !is WakeGiftResult.Cooldown && gift !is WakeGiftResult.NoEvent) {
-                        syncClient.pushPhoneSessionToWatch(gift.session)
-                    }
-                }
-            }
-        }
     }
 
     override fun onPause() {

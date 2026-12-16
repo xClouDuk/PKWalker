@@ -487,7 +487,7 @@ class WearSessionRepository(private val context: Context) {
             lastCompanionTickEpochMs = now,
             currentHourBucket = now / PkWalkerEngine.ONE_HOUR_MS,
             stepsInCurrentHour = 0,
-            lastGiftOrBoredEpochMs = 0L,
+            lastGiftOrBoredEpochMs = maxOf(current.lastGiftOrBoredEpochMs, now),
             lastGiftSummary = null,
             legendaryEncountered = current.legendaryEncountered + if (isLegendary) 1 else 0,
             shinyEncountered = current.shinyEncountered + if (command.pokemon.isShiny) 1 else 0,

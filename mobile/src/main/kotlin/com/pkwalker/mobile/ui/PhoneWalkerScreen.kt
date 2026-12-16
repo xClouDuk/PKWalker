@@ -117,17 +117,27 @@ fun PhoneWalkerScreen(
             animFrame = (animFrame + 1) % 2
         }
     }
-    LaunchedEffect(session.lastGiftOrBoredEpochMs, session.activePokemon?.id) {
+    LaunchedEffect(session.lastGiftOrBoredEpochMs, session.strollStartedAtEpochMs, session.activePokemon?.id) {
         while (true) {
             clockMs = System.currentTimeMillis()
             delay(15_000L)
         }
     }
 
-    val giftReady = remember(session.activePokemon?.id, session.lastGiftOrBoredEpochMs, clockMs) {
+    val giftReady = remember(
+        session.activePokemon?.id,
+        session.lastGiftOrBoredEpochMs,
+        session.strollStartedAtEpochMs,
+        clockMs
+    ) {
         PkWalkerEngine.isGiftCheckReady(session, clockMs)
     }
-    val giftCooldownMins = remember(session.activePokemon?.id, session.lastGiftOrBoredEpochMs, clockMs) {
+    val giftCooldownMins = remember(
+        session.activePokemon?.id,
+        session.lastGiftOrBoredEpochMs,
+        session.strollStartedAtEpochMs,
+        clockMs
+    ) {
         PkWalkerEngine.giftCooldownRemainingMinutes(session, clockMs)
     }
 
@@ -730,8 +740,9 @@ fun PhoneWalkerScreen(
         }
     }
 
-    if (latestGiftReveal is WakeGiftResult.ItemGift || latestGiftReveal is WakeGiftResult.WattsGift) {
+    if (latestGiftReveal != null && latestGiftReveal !is WakeGiftResult.Cooldown) {
         val partner = session.activePokemon
+        val isPositiveGift = latestGiftReveal is WakeGiftResult.ItemGift || latestGiftReveal is WakeGiftResult.WattsGift
         val partnerBmp = remember(partner?.speciesId, partner?.isShiny, state.spritePackVersion, state.theme) {
             partner?.let {
                 ParkSpriteRenderer.renderParkSprite(
@@ -747,7 +758,10 @@ fun PhoneWalkerScreen(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(2.dp, Color(0xFFE53935).copy(alpha = 0.7f)),
+                border = BorderStroke(
+                    width = 2.dp,
+                    color = if (isPositiveGift) Color(0xFFE53935).copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+                ),
                 tonalElevation = 8.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -760,23 +774,34 @@ fun PhoneWalkerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Favorite,
-                            contentDescription = null,
-                            tint = Color(0xFFE53935),
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (isPositiveGift) {
+                            Icon(
+                                imageVector = Icons.Filled.Favorite,
+                                contentDescription = null,
+                                tint = Color(0xFFE53935),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                         Text(
-                            text = "Gift from ${partner?.nickname ?: "Partner"}!",
+                            text = when (latestGiftReveal) {
+                                is WakeGiftResult.ItemGift, is WakeGiftResult.WattsGift ->
+                                    "Gift from ${partner?.nickname ?: "Partner"}!"
+                                is WakeGiftResult.BoredComment ->
+                                    "${partner?.nickname ?: "Partner"} Checked In"
+                                is WakeGiftResult.NoEvent -> "No Gift This Time"
+                                else -> "Partner Update"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        Icon(
-                            imageVector = Icons.Filled.Favorite,
-                            contentDescription = null,
-                            tint = Color(0xFFE53935),
-                            modifier = Modifier.size(22.dp)
-                        )
+                        if (isPositiveGift) {
+                            Icon(
+                                imageVector = Icons.Filled.Favorite,
+                                contentDescription = null,
+                                tint = Color(0xFFE53935),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                     if (partnerBmp != null) {
                         Image(
@@ -849,13 +874,65 @@ fun PhoneWalkerScreen(
                                 }
                             }
                         }
+                        is WakeGiftResult.BoredComment -> {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = latestGiftReveal.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "Next gift check ready in 60 minutes.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        is WakeGiftResult.NoEvent -> {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = latestGiftReveal.message.ifBlank {
+                                            "${partner?.nickname ?: "Your partner"} didn't find a gift this hour."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "Next gift check ready in 60 minutes.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                         else -> Unit
                     }
                     Button(
                         onClick = onDismissGiftReveal,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Awesome! Collect Gift")
+                        Text(if (isPositiveGift) "Awesome! Collect Gift" else "Got it")
                     }
                 }
             }

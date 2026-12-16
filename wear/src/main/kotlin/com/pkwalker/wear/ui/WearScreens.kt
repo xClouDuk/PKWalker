@@ -122,7 +122,12 @@ fun StrollHomeScreen(
             delay(30_000L)
         }
     }
-    val giftReady = remember(session.activePokemon?.id, session.lastGiftOrBoredEpochMs, nowTickMs) {
+    val giftReady = remember(
+        session.activePokemon?.id,
+        session.lastGiftOrBoredEpochMs,
+        session.strollStartedAtEpochMs,
+        nowTickMs
+    ) {
         PkWalkerEngine.isGiftCheckReady(session, nowTickMs)
     }
     val maxCap = PkWalkerEngine.maxVisitorsFor(session)
@@ -937,14 +942,24 @@ fun WatchGiftRevealOverlay(
             showMoodBadge = false
         )
     }
+    val isPositiveGift = gift is WakeGiftResult.ItemGift || gift is WakeGiftResult.WattsGift
     val headline = when (gift) {
         is WakeGiftResult.ItemGift -> "Gift Received!"
         is WakeGiftResult.WattsGift -> "Watts Shared!"
+        is WakeGiftResult.BoredComment -> "Partner Mood"
+        is WakeGiftResult.NoEvent -> "No Gift Found"
         else -> "Partner Update"
+    }
+    val subCaption = if (isPositiveGift) {
+        "${partner?.nickname ?: "Partner"} gave you:"
+    } else {
+        "Next check in 60m"
     }
     val detail = when (gift) {
         is WakeGiftResult.ItemGift -> gift.item.name
         is WakeGiftResult.WattsGift -> "+${gift.wattsAwarded} W"
+        is WakeGiftResult.BoredComment -> gift.message
+        is WakeGiftResult.NoEvent -> gift.message.ifBlank { "No gift this hour." }
         else -> ""
     }
 
@@ -957,16 +972,18 @@ fun WatchGiftRevealOverlay(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                WearHeartIcon(
-                    color = Color(0xFFE53935),
-                    modifier = Modifier.size(14.dp)
-                )
+                if (isPositiveGift) {
+                    WearHeartIcon(
+                        color = Color(0xFFE53935),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
                 Text(
                     text = headline,
                     color = palette.primaryText,
@@ -978,25 +995,28 @@ fun WatchGiftRevealOverlay(
                 bitmap = spriteBitmap.asImageBitmap(),
                 contentDescription = partner?.nickname ?: "Partner",
                 filterQuality = FilterQuality.None,
-                modifier = Modifier.size(50.dp)
+                modifier = Modifier.size(46.dp)
             )
             Text(
-                text = "${partner?.nickname ?: "Partner"} gave you:",
+                text = subCaption,
                 color = palette.secondaryText,
                 fontSize = 10.sp
             )
             Text(
                 text = detail,
-                color = palette.accent,
+                color = if (isPositiveGift) palette.accent else palette.primaryText,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = if (isPositiveGift) 14.sp else 10.5.sp,
+                lineHeight = 13.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
             Button(
                 onClick = onDismiss,
                 modifier = Modifier.height(30.dp)
             ) {
-                Text("Collect!", fontSize = 11.sp)
+                Text(if (isPositiveGift) "Collect!" else "OK", fontSize = 11.sp)
             }
         }
     }

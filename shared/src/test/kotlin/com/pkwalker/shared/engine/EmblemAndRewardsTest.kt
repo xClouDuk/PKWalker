@@ -194,4 +194,81 @@ class EmblemAndRewardsTest {
         assertTrue(133 in merged.seenSpeciesIds)
         assertTrue(150 in merged.seenSpeciesIds)
     }
+
+    @Test
+    fun `evaluateWakeGift sets cooldown and message on NoEvent and mergeSyncedSession preserves gift cooldown`() {
+        val partner = NationalDexCatalog.createPokemon(133, level = 10).copy(friendship = 70)
+        val hourBase = 500L * PkWalkerEngine.ONE_HOUR_MS
+
+        // RNG miss (>= 40%) -> returns NoEvent, stamps cooldown, clears ready heart
+        val missRng = object : Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+            override fun nextInt(until: Int): Int = until - 1
+        }
+        val sessionMiss = StrollSession(activePokemon = partner, lastGiftOrBoredEpochMs = 0L)
+        val missRes = PkWalkerEngine.evaluateWakeGift(sessionMiss, nowEpochMs = hourBase + 1_000L, rng = missRng)
+        assertTrue(missRes is WakeGiftResult.NoEvent)
+        assertEquals(hourBase + 1_000L, missRes.session.lastGiftOrBoredEpochMs)
+        assertFalse(PkWalkerEngine.isGiftCheckReady(missRes.session, nowEpochMs = hourBase + 2_000L))
+        assertTrue((missRes as WakeGiftResult.NoEvent).message.isNotBlank())
+        assertTrue(PkWalkerEngine.evaluateWakeGift(missRes.session, nowEpochMs = hourBase + 5_000L, rng = missRng) is WakeGiftResult.Cooldown)
+
+        // Trigger roll succeeds (< 40%) but < 500 hourly steps, < 100 friendship, and not bored yet
+        val hitRng = object : Random() {
+            override fun nextBits(bitCount: Int): Int = 0
+            override fun nextInt(until: Int): Int = 0
+        }
+        val sessionLowActivity = StrollSession(
+            activePokemon = partner,
+            strollStartedAtEpochMs = hourBase - PkWalkerEngine.ONE_HOUR_MS,
+            currentHourBucket = 500L,
+            stepsInCurrentHour = 100,
+            lastGiftOrBoredEpochMs = 0L
+        )
+        val noGiftRes = PkWalkerEngine.evaluateWakeGift(sessionLowActivity, nowEpochMs = hourBase + 10_000L, rng = hitRng)
+        assertTrue(noGiftRes is WakeGiftResult.NoEvent)
+        assertEquals(hourBase + 10_000L, noGiftRes.session.lastGiftOrBoredEpochMs)
+        assertFalse(PkWalkerEngine.isGiftCheckReady(noGiftRes.session, nowEpochMs = hourBase + 12_000L))
+        assertTrue((noGiftRes as WakeGiftResult.NoEvent).message.isNotBlank())
+
+        // Newer incoming step tick with older lastGiftOrBoredEpochMs must NOT clear cooldown
+        val olderWatchPayload = StrollSession(
+            activePokemon = partner,
+            lastGiftOrBoredEpochMs = 0L,
+            updatedAtEpochMs = hourBase + 90_000L
+        )
+        val merged = PkWalkerEngine.mergeSyncedSession(noGiftRes.session, olderWatchPayload)
+        assertEquals(hourBase + 10_000L, merged.lastGiftOrBoredEpochMs)
+        assertFalse(PkWalkerEngine.isGiftCheckReady(merged, nowEpochMs = hourBase + 91_000L))
+    }
+
+    @Test
+    fun `gift check requires 60 minutes after stroll start and resists watch-phone clock skew`() {
+        val partner = NationalDexCatalog.createPokemon(133, level = 10).copy(friendship = 255)
+        val startMs = 700L * PkWalkerEngine.ONE_HOUR_MS
+        val freshSession = StrollSession(
+            activePokemon = partner,
+            strollStartedAtEpochMs = startMs,
+            lastGiftOrBoredEpochMs = 0L
+        )
+
+        // Immediately after sending companion to walker -> must wait full 60 minutes
+        assertFalse(PkWalkerEngine.isGiftCheckReady(freshSession, nowEpochMs = startMs + 1_000L))
+        assertEquals(60, PkWalkerEngine.giftCooldownRemainingMinutes(freshSession, nowEpochMs = startMs + 1_000L))
+        assertTrue(PkWalkerEngine.evaluateWakeGift(freshSession, nowEpochMs = startMs + 1_000L) is WakeGiftResult.Cooldown)
+
+        // At 59 minutes -> still on cooldown
+        assertFalse(PkWalkerEngine.isGiftCheckReady(freshSession, nowEpochMs = startMs + 59L * 60_000L))
+        assertTrue(PkWalkerEngine.evaluateWakeGift(freshSession, nowEpochMs = startMs + 59L * 60_000L) is WakeGiftResult.Cooldown)
+
+        // Exactly 60 minutes later -> ready
+        assertTrue(PkWalkerEngine.isGiftCheckReady(freshSession, nowEpochMs = startMs + PkWalkerEngine.ONE_HOUR_MS))
+        assertEquals(0, PkWalkerEngine.giftCooldownRemainingMinutes(freshSession, nowEpochMs = startMs + PkWalkerEngine.ONE_HOUR_MS))
+
+        // Clock skew between watch and phone (anchor 5 seconds ahead of current clock -> negative elapsed)
+        val skewedSession = freshSession.copy(lastGiftOrBoredEpochMs = startMs + 5_000L)
+        assertFalse(PkWalkerEngine.isGiftCheckReady(skewedSession, nowEpochMs = startMs))
+        assertEquals(60, PkWalkerEngine.giftCooldownRemainingMinutes(skewedSession, nowEpochMs = startMs))
+        assertTrue(PkWalkerEngine.evaluateWakeGift(skewedSession, nowEpochMs = startMs) is WakeGiftResult.Cooldown)
+    }
 }

@@ -160,11 +160,11 @@ class MainActivity : ComponentActivity() {
                         onCheckPartner = {
                             scope.launch {
                                 val gift = repository.checkWakeGift()
-                                if (gift is WakeGiftResult.ItemGift || gift is WakeGiftResult.WattsGift) {
+                                if (gift !is WakeGiftResult.Cooldown) {
                                     giftReveal = gift
+                                    syncClient.pushSessionToPhone(gift.session)
+                                    syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
                                 }
-                                syncClient.pushSessionToPhone(gift.session)
-                                syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
                             }
                         },
                         onOpenRadar = { scope.launch { launchRadar() } },
@@ -309,9 +309,6 @@ class MainActivity : ComponentActivity() {
                     stepTracker.startForegroundLiveTracking()
                     WatchHardwareStepReader.syncStepsNow(applicationContext, repository, syncClient)
                 }
-                val gift = repository.checkWakeGift()
-                syncClient.pushSessionToPhone(gift.session)
-                syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
             }
         }
     }

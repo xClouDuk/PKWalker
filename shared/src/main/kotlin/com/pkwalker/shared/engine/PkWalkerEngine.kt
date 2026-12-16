@@ -48,7 +48,8 @@ sealed interface WakeGiftResult {
     ) : WakeGiftResult
 
     data class NoEvent(
-        override val session: StrollSession
+        override val session: StrollSession,
+        val message: String = ""
     ) : WakeGiftResult
 }
 
@@ -137,24 +138,35 @@ object PkWalkerEngine {
     fun maxItemsFor(session: StrollSession): Int =
         EmblemCatalog.strollCapacityFor(session.unlockedEmblemsCount)
 
+    private fun effectiveGiftAnchorMs(session: StrollSession): Long =
+        maxOf(session.lastGiftOrBoredEpochMs, session.strollStartedAtEpochMs)
+
+    private fun isGiftCooldownActive(anchorMs: Long, nowEpochMs: Long): Boolean {
+        if (anchorMs <= 0L) return false
+        val elapsed = nowEpochMs - anchorMs
+        // Any elapsed < 60m (including small negative values from phone/watch clock skew) stays on cooldown.
+        return elapsed < ONE_HOUR_MS && elapsed > -(24L * ONE_HOUR_MS)
+    }
+
     fun isGiftCheckReady(
         session: StrollSession,
         nowEpochMs: Long = System.currentTimeMillis()
     ): Boolean {
         if (session.activePokemon == null) return false
-        if (session.lastGiftOrBoredEpochMs <= 0L) return true
-        val elapsed = nowEpochMs - session.lastGiftOrBoredEpochMs
-        return elapsed !in 0 until ONE_HOUR_MS
+        val anchor = effectiveGiftAnchorMs(session)
+        if (anchor <= 0L) return true
+        return !isGiftCooldownActive(anchor, nowEpochMs)
     }
 
     fun giftCooldownRemainingMinutes(
         session: StrollSession,
         nowEpochMs: Long = System.currentTimeMillis()
     ): Int {
-        if (session.activePokemon == null || session.lastGiftOrBoredEpochMs <= 0L) return 0
-        val elapsed = nowEpochMs - session.lastGiftOrBoredEpochMs
-        if (elapsed !in 0 until ONE_HOUR_MS) return 0
-        return (((ONE_HOUR_MS - elapsed) + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+        if (session.activePokemon == null) return 0
+        val anchor = effectiveGiftAnchorMs(session)
+        if (!isGiftCooldownActive(anchor, nowEpochMs)) return 0
+        val elapsed = (nowEpochMs - anchor).coerceAtLeast(0L)
+        return (((ONE_HOUR_MS - elapsed) + 59_999L) / 60_000L).toInt().coerceIn(1, 60)
     }
 
     fun applySteps(
@@ -252,18 +264,27 @@ object PkWalkerEngine {
         nowEpochMs: Long = System.currentTimeMillis(),
         rng: Random = Random.Default
     ): WakeGiftResult {
-        val partner = session.activePokemon ?: return WakeGiftResult.NoEvent(session)
+        val partner = session.activePokemon ?: return WakeGiftResult.NoEvent(
+            session = session,
+            message = "Send a companion on a stroll first."
+        )
 
-        if (session.lastGiftOrBoredEpochMs > 0L) {
-            val elapsed = nowEpochMs - session.lastGiftOrBoredEpochMs
-            if (elapsed in 0 until ONE_HOUR_MS) {
-                val remainingMin = (((ONE_HOUR_MS - elapsed) + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
-                return WakeGiftResult.Cooldown(remainingMin, session)
-            }
+        val anchor = effectiveGiftAnchorMs(session)
+        if (isGiftCooldownActive(anchor, nowEpochMs)) {
+            val elapsed = (nowEpochMs - anchor).coerceAtLeast(0L)
+            val remainingMin = (((ONE_HOUR_MS - elapsed) + 59_999L) / 60_000L).toInt().coerceIn(1, 60)
+            return WakeGiftResult.Cooldown(remainingMin, session)
         }
 
         if (rng.nextInt(100) >= GIFT_TRIGGER_CHANCE_PERCENT) {
-            return WakeGiftResult.NoEvent(session)
+            val msg = "${partner.nickname} looked around, but didn't find a gift this time."
+            val updated = session.copy(
+                lastGiftOrBoredEpochMs = nowEpochMs,
+                lastGiftSummary = msg,
+                lastEventText = msg,
+                updatedAtEpochMs = nowEpochMs
+            )
+            return WakeGiftResult.NoEvent(updated, msg)
         }
 
         val currentBucket = nowEpochMs / ONE_HOUR_MS
@@ -338,7 +359,14 @@ object PkWalkerEngine {
             return WakeGiftResult.BoredComment(msg, updated)
         }
 
-        return WakeGiftResult.NoEvent(session)
+        val noGiftMsg = "${partner.nickname} didn't find a gift yet — walk 500+ steps/hr or build bond!"
+        val updatedNoEvent = session.copy(
+            lastGiftOrBoredEpochMs = nowEpochMs,
+            lastGiftSummary = noGiftMsg,
+            lastEventText = noGiftMsg,
+            updatedAtEpochMs = nowEpochMs
+        )
+        return WakeGiftResult.NoEvent(updatedNoEvent, noGiftMsg)
     }
 
     fun giftTableIndexForHourlySteps(stepsInCurrentHour: Int): Int = when {
@@ -757,10 +785,18 @@ object PkWalkerEngine {
         val reconciledWatts = (base.watts.toLong() + missingPhoneEarned - missingPhoneSpent)
             .coerceAtLeast(0L)
             .toInt()
+        val mergedLastGiftMs = maxOf(local.lastGiftOrBoredEpochMs, incoming.lastGiftOrBoredEpochMs)
+        val mergedLastGiftSummary = when {
+            local.lastGiftOrBoredEpochMs > incoming.lastGiftOrBoredEpochMs -> local.lastGiftSummary
+            incoming.lastGiftOrBoredEpochMs > local.lastGiftOrBoredEpochMs -> incoming.lastGiftSummary
+            else -> base.lastGiftSummary
+        }
         return base.copy(
             watts = reconciledWatts,
             phoneWattsEarned = maxPhoneEarned,
             phoneWattsSpent = maxPhoneSpent,
+            lastGiftOrBoredEpochMs = mergedLastGiftMs,
+            lastGiftSummary = mergedLastGiftSummary,
             lifetimeSteps = maxOf(local.lifetimeSteps, incoming.lifetimeSteps),
             lifetimeWatts = maxOf(local.lifetimeWatts, incoming.lifetimeWatts),
             totalCompanionSeconds = maxOf(local.totalCompanionSeconds, incoming.totalCompanionSeconds),

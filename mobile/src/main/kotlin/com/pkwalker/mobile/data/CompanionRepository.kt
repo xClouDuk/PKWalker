@@ -1244,7 +1244,7 @@ class CompanionRepository(private val context: Context) {
                 lastCompanionTickEpochMs = now,
                 currentHourBucket = now / PkWalkerEngine.ONE_HOUR_MS,
                 stepsInCurrentHour = 0,
-                lastGiftOrBoredEpochMs = 0L,
+                lastGiftOrBoredEpochMs = maxOf(current.lastGiftOrBoredEpochMs, now),
                 lastGiftSummary = null,
                 legendaryEncountered = current.legendaryEncountered + if (isLegendary) 1 else 0,
                 shinyEncountered = current.shinyEncountered + if (pokemon.isShiny) 1 else 0,
@@ -1276,14 +1276,15 @@ class CompanionRepository(private val context: Context) {
                 updatedAtEpochMs = nowEpochMs
             )
             is WakeGiftResult.BoredComment -> result.session.copy(updatedAtEpochMs = nowEpochMs)
-            else -> timed.copy(updatedAtEpochMs = nowEpochMs)
+            is WakeGiftResult.NoEvent -> result.session.copy(updatedAtEpochMs = nowEpochMs)
+            is WakeGiftResult.Cooldown -> timed.copy(updatedAtEpochMs = nowEpochMs)
         }
         val banner = when (result) {
             is WakeGiftResult.ItemGift -> incremented.lastEventText
             is WakeGiftResult.WattsGift -> incremented.lastEventText
             is WakeGiftResult.BoredComment -> result.message
             is WakeGiftResult.Cooldown -> "Next gift check ready in ~${result.remainingMinutes}m."
-            is WakeGiftResult.NoEvent -> "$partnerName is strolling happily!"
+            is WakeGiftResult.NoEvent -> result.message.ifBlank { "$partnerName didn't find a gift this time." }
         }
         update { state ->
             state.copy(
