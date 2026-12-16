@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -67,13 +68,19 @@ import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.WalkerPokemon
 
+private enum class DexFilterMode {
+    SEEN,
+    CAUGHT,
+    ALL
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PkDexScreen(state: CompanionState) {
     val context = LocalContext.current
     val allSpecies = remember { NationalDexCatalog.allSpecies() }
 
-    var showAllEntries by remember { mutableStateOf(false) }
+    var filterMode by remember { mutableStateOf(DexFilterMode.SEEN) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedGen by remember { mutableIntStateOf(0) }
     var detailDexId by remember { mutableStateOf<Int?>(null) }
@@ -83,16 +90,22 @@ fun PkDexScreen(state: CompanionState) {
         ColorFilter.tint(silhouetteTint, BlendMode.SrcIn)
     }
 
-    val discoveredCount = state.discoveredDex.size
+    val seenCount = state.discoveredDex.size
+    val caughtCount = remember(state.discoveredDex) { state.discoveredDex.values.count { it.caught } }
+    val seenOnlyCount = (seenCount - caughtCount).coerceAtLeast(0)
     val completedGens = remember(state.discoveredDex) {
         PkDexEntryCatalog.completedGenerationsCount(state.discoveredDex.keys)
     }
 
-    val visibleList = remember(allSpecies, state.discoveredDex, showAllEntries, searchQuery, selectedGen) {
+    val visibleList = remember(allSpecies, state.discoveredDex, filterMode, searchQuery, selectedGen) {
         val query = searchQuery.trim().lowercase()
         allSpecies.filter { meta ->
-            val discovered = meta.dexNumber in state.discoveredDex
-            val tabMatch = showAllEntries || discovered
+            val discovery = state.discoveredDex[meta.dexNumber]
+            val tabMatch = when (filterMode) {
+                DexFilterMode.SEEN -> discovery != null
+                DexFilterMode.CAUGHT -> discovery?.caught == true
+                DexFilterMode.ALL -> true
+            }
             val genMatch = selectedGen == 0 || meta.generation == selectedGen
             val queryMatch = query.isEmpty() ||
                 meta.name.lowercase().contains(query) ||
@@ -128,47 +141,47 @@ fun PkDexScreen(state: CompanionState) {
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "$discoveredCount / ${NationalDexCatalog.MAX_DEX} Discovered",
+                        text = "Caught: $caughtCount • Seen: $seenCount / ${NationalDexCatalog.MAX_DEX}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
                 LinearProgressIndicator(
-                    progress = { (discoveredCount.toFloat() / NationalDexCatalog.MAX_DEX.toFloat()).coerceIn(0f, 1f) },
+                    progress = { (caughtCount.toFloat() / NationalDexCatalog.MAX_DEX.toFloat()).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (completedGens > 0) {
-                    Text(
-                        text = "$completedGens complete generation(s) recorded",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                Text(
+                    text = buildString {
+                        append("$caughtCount Caught • $seenOnlyCount Seen only")
+                        if (completedGens > 0) {
+                            append(" • $completedGens full gen(s)")
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         Spacer(Modifier.height(8.dp))
 
-        // Discovered (default) vs All toggle
+        // Seen / Caught / All toggle
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (!showAllEntries) {
-                Button(onClick = {}, modifier = Modifier.weight(1f)) {
-                    Text("Discovered ($discoveredCount)", maxLines = 1)
-                }
-                OutlinedButton(onClick = { showAllEntries = true }, modifier = Modifier.weight(1f)) {
-                    Text("All (${NationalDexCatalog.MAX_DEX})", maxLines = 1)
-                }
-            } else {
-                OutlinedButton(onClick = { showAllEntries = false }, modifier = Modifier.weight(1f)) {
-                    Text("Discovered ($discoveredCount)", maxLines = 1)
-                }
-                Button(onClick = {}, modifier = Modifier.weight(1f)) {
-                    Text("All (${NationalDexCatalog.MAX_DEX})", maxLines = 1)
-                }
+            listOf(
+                DexFilterMode.SEEN to "Seen ($seenCount)",
+                DexFilterMode.CAUGHT to "Caught ($caughtCount)",
+                DexFilterMode.ALL to "All (${NationalDexCatalog.MAX_DEX})"
+            ).forEach { (mode, label) ->
+                FilterChip(
+                    selected = filterMode == mode,
+                    onClick = { filterMode = mode },
+                    label = { Text(label, maxLines = 1, fontSize = 12.sp) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -225,10 +238,12 @@ fun PkDexScreen(state: CompanionState) {
                 ) {
                     Text("No Matching Species", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        text = if (!showAllEntries && discoveredCount == 0) {
-                            "No species discovered yet. Start a stroll or switch to the All tab to preview every companion and where to find them!"
-                        } else {
-                            "Try clearing your search or switching to the All tab."
+                        text = when {
+                            filterMode == DexFilterMode.CAUGHT && caughtCount == 0 ->
+                                "No caught species recorded yet. Catch wild visitors or transfer companions to register them as Caught!"
+                            filterMode == DexFilterMode.SEEN && seenCount == 0 ->
+                                "No species seen yet. Battle trainers, use PK Radar, or switch to All to preview every companion!"
+                            else -> "Try clearing your search or switching to the All tab."
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -245,6 +260,7 @@ fun PkDexScreen(state: CompanionState) {
                 items(visibleList, key = { it.dexNumber }) { meta ->
                     val discovery = state.discoveredDex[meta.dexNumber]
                     val isDiscovered = discovery != null
+                    val isCaught = discovery?.caught == true
                     val previewMon = remember(meta.dexNumber) {
                         WalkerPokemon(
                             id = "pkdex_${meta.dexNumber}",
@@ -275,10 +291,10 @@ fun PkDexScreen(state: CompanionState) {
                             .fillMaxWidth()
                             .height(136.dp)
                             .clickable { detailDexId = meta.dexNumber },
-                        border = if (isDiscovered) {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-                        } else {
-                            null
+                        border = when {
+                            isCaught -> BorderStroke(1.5.dp, Color(0xFF2E7D32))
+                            isDiscovered -> BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.7f))
+                            else -> null
                         }
                     ) {
                         Column(
@@ -302,20 +318,24 @@ fun PkDexScreen(state: CompanionState) {
                                     fontSize = 10.sp
                                 )
                                 Surface(
-                                    color = if (isDiscovered) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
+                                    color = when {
+                                        isCaught -> Color(0xFF2E7D32)
+                                        isDiscovered -> Color(0xFFD97706)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
                                     },
                                     shape = RoundedCornerShape(4.dp)
                                 ) {
                                     Text(
-                                        text = if (isDiscovered) "SEEN" else "???",
+                                        text = when {
+                                            isCaught -> "✓ CAUGHT"
+                                            isDiscovered -> "SEEN"
+                                            else -> "???"
+                                        },
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                                        fontSize = 9.sp,
+                                        fontSize = 8.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isDiscovered) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                            Color.White
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         }
@@ -328,7 +348,9 @@ fun PkDexScreen(state: CompanionState) {
                                 contentDescription = meta.name,
                                 filterQuality = FilterQuality.None,
                                 colorFilter = if (isDiscovered) null else silhouetteFilter,
-                                modifier = Modifier.size(62.dp)
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .alpha(if (isDiscovered && !isCaught) 0.85f else 1f)
                             )
 
                             Text(
@@ -349,10 +371,10 @@ fun PkDexScreen(state: CompanionState) {
                                 text = discovery?.discoveredRouteName ?: primaryHint,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
-                                color = if (isDiscovered) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                color = when {
+                                    isCaught -> Color(0xFF2E7D32)
+                                    isDiscovered -> Color(0xFFD97706)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 maxLines = 1,
                                 softWrap = false,
@@ -454,11 +476,12 @@ fun PkDexScreen(state: CompanionState) {
                     HorizontalDivider()
 
                     // Discovery Status or Hint Card
+                    val isCaughtDetail = discovery?.caught == true
                     Surface(
-                        color = if (isDiscovered) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
+                        color = when {
+                            isCaughtDetail -> Color(0xFF2E7D32).copy(alpha = 0.14f)
+                            isDiscovered -> Color(0xFFD97706).copy(alpha = 0.14f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant
                         },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -467,34 +490,60 @@ fun PkDexScreen(state: CompanionState) {
                             modifier = Modifier.padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            if (discovery != null) {
-                                Text(
-                                    text = "Discovered Entry",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Discovered at: ${discovery.discoveredRouteName}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Times sighted: ${discovery.timesSeen}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Text(
-                                    text = "Not Yet Discovered",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = PkDexEntryCatalog.bestLocationHint(entry.dexNumber),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                            when {
+                                discovery != null && discovery.caught -> {
+                                    Text(
+                                        text = "✓ Caught & Registered",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF2E7D32)
+                                    )
+                                    Text(
+                                        text = "First registered at: ${discovery.discoveredRouteName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Times encountered: ${discovery.timesSeen}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                discovery != null -> {
+                                    Text(
+                                        text = "Seen Only (Not Yet Caught)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFD97706)
+                                    )
+                                    Text(
+                                        text = "Spotted at: ${discovery.discoveredRouteName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Times sighted: ${discovery.timesSeen}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = PkDexEntryCatalog.bestLocationHint(entry.dexNumber),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = "Not Yet Seen",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = PkDexEntryCatalog.bestLocationHint(entry.dexNumber),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }

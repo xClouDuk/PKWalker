@@ -19,6 +19,7 @@ import com.pkwalker.mobile.sync.MobileWearSyncClient
 import com.pkwalker.mobile.ui.MainActivity
 import com.pkwalker.mobile.ui.ParkSpriteRenderer
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.TemperatureFormatter
 import kotlinx.coroutines.CoroutineScope
@@ -131,13 +132,18 @@ class PkWalkerWidgetProvider : AppWidgetProvider() {
             }
 
             val spriteBitmap = if (partner != null) {
-                ParkSpriteRenderer.renderParkSprite(
+                val baseBmp = ParkSpriteRenderer.renderParkSprite(
                     context = context,
                     pokemon = partner,
                     animationFrame = 0,
                     outputSizePx = 128,
                     lcdMonochrome = isLcd
                 )
+                if (PkWalkerEngine.isGiftCheckReady(session)) {
+                    drawGiftHeartOnBitmap(baseBmp, isLcd)
+                } else {
+                    baseBmp
+                }
             } else {
                 renderIdleCapsuleBitmap(isLcd)
             }
@@ -269,6 +275,48 @@ class PkWalkerWidgetProvider : AppWidgetProvider() {
             paint.color = accent
             canvas.drawCircle(64f, 94f, 7.5f, paint)
             return bmp
+        }
+
+        private fun drawGiftHeartOnBitmap(src: Bitmap, isLcd: Boolean): Bitmap {
+            val out = src.copy(Bitmap.Config.ARGB_8888, true)
+            val canvas = Canvas(out)
+            val pattern = arrayOf(
+                ".##...##.",
+                "#HH#.#RR#",
+                "#HRRRRRR#",
+                "#RRRRRRR#",
+                ".#RRRRR#.",
+                "..#RRR#..",
+                "...#R#...",
+                "....#...."
+            )
+            val unit = 4f
+            val startX = out.width - 9 * unit - 4f
+            val startY = 4f
+            val border = Paint().apply {
+                color = if (isLcd) Color.rgb(15, 56, 15) else Color.rgb(120, 12, 24)
+                isAntiAlias = false
+            }
+            val fill = Paint().apply {
+                color = if (isLcd) Color.rgb(48, 98, 48) else Color.rgb(235, 36, 54)
+                isAntiAlias = false
+            }
+            val hi = Paint().apply {
+                color = if (isLcd) Color.rgb(212, 232, 160) else Color.rgb(255, 200, 205)
+                isAntiAlias = false
+            }
+            for (py in pattern.indices) {
+                for (px in pattern[py].indices) {
+                    val p = when (pattern[py][px]) {
+                        '#' -> border
+                        'R' -> fill
+                        'H' -> hi
+                        else -> null
+                    } ?: continue
+                    canvas.drawRect(startX + px * unit, startY + py * unit, startX + (px + 1) * unit, startY + (py + 1) * unit, p)
+                }
+            }
+            return out
         }
     }
 }

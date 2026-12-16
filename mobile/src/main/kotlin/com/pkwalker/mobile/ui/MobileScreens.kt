@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pkwalker.mobile.BuildConfig
 import com.pkwalker.mobile.data.AppColorSchemeMode
+import com.pkwalker.mobile.data.CompanionRepository
 import com.pkwalker.mobile.data.CompanionState
 import com.pkwalker.mobile.health.HealthConnectAvailability
 import com.pkwalker.mobile.transfer.ConsoleConnectionProfile
@@ -58,12 +59,14 @@ import com.pkwalker.mobile.transfer.LoadedLocalSave
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
 import com.pkwalker.mobile.transfer.SaveBackupRecord
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.shared.model.TemperatureFormatter
 import com.pkwalker.shared.model.TemperatureUnit
 import com.pkwalker.shared.model.WalkerPokemon
+import com.pkwalker.shared.progression.EmblemCatalog
 import com.pkwalker.shared.transfer.SaveEditAction
 
 @Composable
@@ -86,10 +89,16 @@ fun WalkerDashboardScreen(
     onToggleWeather: (Boolean) -> Unit,
     onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
     onRefreshWeather: () -> Unit,
-    onRefreshWatchNodes: () -> Unit
+    onRefreshWatchNodes: () -> Unit,
+    onOpenEmblems: () -> Unit = {}
 ) {
     val activeCourse = remember(state.selectedCourseId) { CourseCatalog.findById(state.selectedCourseId) }
     val lcdMode = state.theme == DisplayTheme.LCD_MONOCHROME
+    val maxCap = PkWalkerEngine.maxVisitorsFor(state.watchSession)
+    val emblemProgress = remember(state) {
+        EmblemCatalog.evaluate(CompanionRepository.buildHubMetrics(state))
+    }
+    val unlockedEmblemsCount = emblemProgress.count { it.unlocked }
 
     LazyColumn(
         modifier = Modifier
@@ -151,12 +160,53 @@ fun WalkerDashboardScreen(
                         color = sub
                     )
                     Text(
-                        text = "Visitors: ${state.watchSession.caughtVisitors.size}/3  •  Items: ${state.watchSession.foundItems.size}/3",
+                        text = "Visitors: ${state.watchSession.caughtVisitors.size}/$maxCap  •  Items: ${state.watchSession.foundItems.size}/$maxCap",
                         color = sub
                     )
                     Spacer(Modifier.height(10.dp))
                     FilledTonalButton(onClick = onOpenHandheldWalker) {
                         Text("Open Handheld PKWalker")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenEmblems)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Emblem Case ($unlockedEmblemsCount/8)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Max $maxCap Visitors & Items ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        emblemProgress.forEach { ep ->
+                            EmblemCrestIcon(
+                                definition = ep.definition,
+                                unlocked = ep.unlocked,
+                                size = 32.dp
+                            )
+                        }
                     }
                 }
             }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +73,7 @@ import com.pkwalker.shared.catalog.EvolutionCatalog
 import com.pkwalker.shared.catalog.FormAndGenderCatalog
 import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.catalog.ItemGroup
+import com.pkwalker.shared.catalog.TmHmCatalog
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.WalkerPokemon
@@ -90,6 +93,10 @@ fun BoxGridScreen(
     onUseRareCandy: (WalkerPokemon) -> Unit,
     onGiveHeldItem: (WalkerPokemon, String) -> Unit,
     onTakeHeldItem: (WalkerPokemon) -> Unit,
+    onTeachTmHm: (WalkerPokemon, Int, String) -> Unit = { _, _, _ -> },
+    onUseNatureMint: (WalkerPokemon, String) -> Unit = { _, _ -> },
+    onUseEvVitamin: (WalkerPokemon, String) -> Unit = { _, _ -> },
+    onUseAbilityModifier: (WalkerPokemon, String, String) -> Unit = { _, _, _ -> },
     onExportPkFile: (WalkerPokemon) -> Unit,
     onCopyShowdown: (WalkerPokemon) -> Unit,
     onDelete: (WalkerPokemon) -> Unit
@@ -109,12 +116,15 @@ fun BoxGridScreen(
     val totalBagQty = remember(state.bagItems) { state.bagItems.sumOf { it.quantity } }
 
     var showBagView by remember { mutableStateOf(false) }
+    var selectedBagGroup by remember { mutableStateOf<ItemGroup?>(null) }
     var pendingBagUseItem by remember { mutableStateOf<String?>(null) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var renameDialogTarget by remember { mutableStateOf<WalkerPokemon?>(null) }
     var releaseConfirmTarget by remember { mutableStateOf<WalkerPokemon?>(null) }
     var heldItemPickerTarget by remember { mutableStateOf<WalkerPokemon?>(null) }
     var evoChoiceTarget by remember { mutableStateOf<Pair<WalkerPokemon, List<EvolutionCandidate>>?>(null) }
+    var tmTeachTarget by remember { mutableStateOf<Pair<WalkerPokemon, String>?>(null) }
+    var abilityChoiceTarget by remember { mutableStateOf<Pair<WalkerPokemon, String>?>(null) }
     var movePickerSlot by remember { mutableIntStateOf(-1) }
 
     val activeBagUseItem = remember(pendingBagUseItem, state.bagItems) {
@@ -125,14 +135,38 @@ fun BoxGridScreen(
     val bagUseIsRareCandy = remember(activeBagUseItem) {
         activeBagUseItem != null && ItemCatalog.isRareCandy(activeBagUseItem)
     }
+    val bagUseTmDef = remember(activeBagUseItem) {
+        activeBagUseItem?.let { TmHmCatalog.findByItemName(it) }
+    }
+    val bagUseIsTmHm = bagUseTmDef != null
+    val bagUseMintTarget = remember(activeBagUseItem) {
+        activeBagUseItem?.let { ItemCatalog.mintTargetNature(it) }
+    }
+    val bagUseVitaminStat = remember(activeBagUseItem) {
+        activeBagUseItem?.let { ItemCatalog.vitaminStatKey(it) }
+    }
+    val bagUseIsAbilityMod = remember(activeBagUseItem) {
+        activeBagUseItem != null && ItemCatalog.isAbilityModifier(activeBagUseItem)
+    }
     val bagUseEvosByMonId: Map<String, List<EvolutionCandidate>> = remember(
         activeBagUseItem,
         bagUseIsRareCandy,
+        bagUseIsTmHm,
+        bagUseMintTarget,
+        bagUseVitaminStat,
+        bagUseIsAbilityMod,
         sortedBox,
         state.bagItems,
         state.weather
     ) {
-        if (activeBagUseItem == null || bagUseIsRareCandy) {
+        if (
+            activeBagUseItem == null ||
+            bagUseIsRareCandy ||
+            bagUseIsTmHm ||
+            bagUseMintTarget != null ||
+            bagUseVitaminStat != null ||
+            bagUseIsAbilityMod
+        ) {
             emptyMap()
         } else {
             val hourNow = LocalTime.now().hour
@@ -184,86 +218,114 @@ fun BoxGridScreen(
                     .filter { it.quantity > 0 }
                     .groupBy { ItemCatalog.groupFor(it.name, it.category) }
             }
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (state.bagItems.none { it.quantity > 0 }) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text("Your Bag Is Empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "Use Dowsing (3W) or collect Wake Gifts on your watch or Handheld Walker to discover Evolution Stones, Oran/Sitrus Berries, Quick Claw, Leftovers, Choice items, and type-boosting gear. Tap any companion in Storage Box to Give or Take held items.",
-                                    style = MaterialTheme.typography.bodySmall
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (state.bagItems.any { it.quantity > 0 }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedBagGroup == null,
+                            onClick = { selectedBagGroup = null },
+                            label = { Text("All ($totalBagQty)") }
+                        )
+                        ItemGroup.entries.forEach { grp ->
+                            val qty = groupedBag[grp]?.sumOf { it.quantity } ?: 0
+                            if (qty > 0) {
+                                FilterChip(
+                                    selected = selectedBagGroup == grp,
+                                    onClick = { selectedBagGroup = grp },
+                                    label = { Text("${grp.label} ($qty)") }
                                 )
                             }
                         }
                     }
-                } else {
-                    ItemGroup.entries.forEach { group ->
-                        val itemsInGroup = groupedBag[group].orEmpty().sortedBy { it.name }
-                        if (itemsInGroup.isNotEmpty()) {
-                            item(key = "header_${group.name}") {
-                                Text(
-                                    text = group.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (state.bagItems.none { it.quantity > 0 }) {
+                        item {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("Your Bag Is Empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Use Dowsing (3W), PKShop, or collect Wake Gifts on your watch or Handheld Walker to discover Evolution Stones, Berries, Held Items, and TMs & HMs.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
                             }
-                            items(itemsInGroup, key = { "${group.name}_${it.name}" }) { item ->
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(item.name, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                text = ItemCatalog.describe(item.name),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Spacer(Modifier.width(8.dp))
+                        }
+                    } else {
+                        val groupsToShow = selectedBagGroup?.let { listOf(it) } ?: ItemGroup.entries
+                        groupsToShow.forEach { group ->
+                            val itemsInGroup = groupedBag[group].orEmpty().sortedBy { it.name }
+                            if (itemsInGroup.isNotEmpty()) {
+                                item(key = "header_${group.name}") {
+                                    Text(
+                                        text = group.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                items(itemsInGroup, key = { "${group.name}_${it.name}" }) { item ->
+                                    Card(modifier = Modifier.fillMaxWidth()) {
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                                shape = RoundedCornerShape(8.dp)
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
                                             ) {
+                                                Text(item.name, fontWeight = FontWeight.Bold)
                                                 Text(
-                                                    text = "x${item.quantity}",
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    text = ItemCatalog.describe(item.name),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            if (ItemCatalog.isUsableFromBag(item.name)) {
-                                                FilledTonalButton(
-                                                    onClick = {
-                                                        pendingBagUseItem = item.name
-                                                        selectedId = null
-                                                        showBagView = false
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                            Spacer(Modifier.width(8.dp))
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    shape = RoundedCornerShape(8.dp)
                                                 ) {
-                                                    Text("Use", maxLines = 1)
+                                                    Text(
+                                                        text = if (ItemCatalog.isHm(item.name)) "HM" else "x${item.quantity}",
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    )
+                                                }
+                                                if (ItemCatalog.isUsableFromBag(item.name)) {
+                                                    FilledTonalButton(
+                                                        onClick = {
+                                                            pendingBagUseItem = item.name
+                                                            selectedId = null
+                                                            showBagView = false
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Text("Use", maxLines = 1)
+                                                    }
                                                 }
                                             }
                                         }
@@ -288,8 +350,25 @@ fun BoxGridScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activeBagUseItem != null) {
                     val eligibleCount = sortedBox.count { mon ->
-                        if (bagUseIsRareCandy) mon.level < 100
-                        else bagUseEvosByMonId[mon.id].orEmpty().isNotEmpty()
+                        when {
+                            bagUseIsRareCandy -> mon.level < 100
+                            bagUseTmDef != null -> mon.moves.none { it.equals(bagUseTmDef.moveName, ignoreCase = true) }
+                            bagUseMintTarget != null -> !mon.nature.equals(bagUseMintTarget, ignoreCase = true)
+                            bagUseVitaminStat != null -> {
+                                val total = mon.evs.hp + mon.evs.atk + mon.evs.def + mon.evs.spAtk + mon.evs.spDef + mon.evs.speed
+                                val statVal = when (bagUseVitaminStat) {
+                                    "hp" -> mon.evs.hp
+                                    "atk" -> mon.evs.atk
+                                    "def" -> mon.evs.def
+                                    "spAtk" -> mon.evs.spAtk
+                                    "spDef" -> mon.evs.spDef
+                                    else -> mon.evs.speed
+                                }
+                                total < 510 && statVal < 252
+                            }
+                            bagUseIsAbilityMod -> true
+                            else -> bagUseEvosByMonId[mon.id].orEmpty().isNotEmpty()
+                        }
                     }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -313,12 +392,23 @@ fun BoxGridScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = if (eligibleCount == 0) {
-                                        "No companions in Storage Box can use $activeBagUseItem right now."
-                                    } else if (bagUseIsRareCandy) {
-                                        "Tap any highlighted companion below to grant +1 Level ($eligibleCount ready)."
-                                    } else {
-                                        "Tap a highlighted companion below to evolve with $activeBagUseItem ($eligibleCount ready)."
+                                    text = when {
+                                        eligibleCount == 0 && bagUseTmDef != null ->
+                                            "Every companion in Storage Box already knows ${bagUseTmDef.moveName}."
+                                        eligibleCount == 0 ->
+                                            "No companions in Storage Box can use $activeBagUseItem right now."
+                                        bagUseIsRareCandy ->
+                                            "Tap any highlighted companion below to grant +1 Level ($eligibleCount ready)."
+                                        bagUseTmDef != null ->
+                                            "Select a companion to teach ${bagUseTmDef.moveName} ($eligibleCount able)."
+                                        bagUseMintTarget != null ->
+                                            "Tap a highlighted companion below to set Nature to $bagUseMintTarget ($eligibleCount ready)."
+                                        bagUseVitaminStat != null ->
+                                            "Tap a highlighted companion below to grant +10 EVs ($eligibleCount ready)."
+                                        bagUseIsAbilityMod ->
+                                            "Tap any companion below to choose a new Ability."
+                                        else ->
+                                            "Tap a highlighted companion below to evolve with $activeBagUseItem ($eligibleCount ready)."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -433,9 +523,26 @@ fun BoxGridScreen(
             val isStrolling = state.watchSession.activePokemon?.id == mon.id
             val isParkResident = mon.id in state.parkResidentIds
             val bagUseEvos = bagUseEvosByMonId[mon.id].orEmpty()
+            val alreadyKnowsTm = bagUseTmDef != null && mon.moves.any { it.equals(bagUseTmDef.moveName, ignoreCase = true) }
+            val canReceiveVitamin = bagUseVitaminStat != null && run {
+                val total = mon.evs.hp + mon.evs.atk + mon.evs.def + mon.evs.spAtk + mon.evs.spDef + mon.evs.speed
+                val statVal = when (bagUseVitaminStat) {
+                    "hp" -> mon.evs.hp
+                    "atk" -> mon.evs.atk
+                    "def" -> mon.evs.def
+                    "spAtk" -> mon.evs.spAtk
+                    "spDef" -> mon.evs.spDef
+                    else -> mon.evs.speed
+                }
+                total < 510 && statVal < 252
+            }
             val isEligibleForBagItem = when {
                 activeBagUseItem == null -> true
                 bagUseIsRareCandy -> mon.level < 100
+                bagUseTmDef != null -> !alreadyKnowsTm
+                bagUseMintTarget != null -> !mon.nature.equals(bagUseMintTarget, ignoreCase = true)
+                bagUseVitaminStat != null -> canReceiveVitamin
+                bagUseIsAbilityMod -> true
                 else -> bagUseEvos.isNotEmpty()
             }
             val sprite = remember(mon.id, mon.speciesId, mon.isShiny, state.spritePackVersion, state.theme) {
@@ -453,11 +560,28 @@ fun BoxGridScreen(
                     .alpha(if (activeBagUseItem != null && !isEligibleForBagItem) 0.42f else 1f)
                     .clickable(enabled = activeBagUseItem == null || isEligibleForBagItem) {
                         if (activeBagUseItem != null) {
-                            if (bagUseIsRareCandy) {
-                                onUseRareCandy(mon)
-                                pendingBagUseItem = null
-                            } else if (bagUseEvos.isNotEmpty()) {
-                                evoChoiceTarget = mon to bagUseEvos
+                            when {
+                                bagUseIsRareCandy -> {
+                                    onUseRareCandy(mon)
+                                    pendingBagUseItem = null
+                                }
+                                bagUseTmDef != null -> {
+                                    tmTeachTarget = mon to activeBagUseItem
+                                }
+                                bagUseMintTarget != null -> {
+                                    onUseNatureMint(mon, activeBagUseItem)
+                                    pendingBagUseItem = null
+                                }
+                                bagUseVitaminStat != null -> {
+                                    onUseEvVitamin(mon, activeBagUseItem)
+                                    pendingBagUseItem = null
+                                }
+                                bagUseIsAbilityMod -> {
+                                    abilityChoiceTarget = mon to activeBagUseItem
+                                }
+                                bagUseEvos.isNotEmpty() -> {
+                                    evoChoiceTarget = mon to bagUseEvos
+                                }
                             }
                         } else {
                             selectedId = mon.id
@@ -492,8 +616,16 @@ fun BoxGridScreen(
                             fontSize = 10.sp
                         )
                         val badge = when {
+                            activeBagUseItem != null && bagUseTmDef != null && alreadyKnowsTm -> "KNOWN"
                             activeBagUseItem != null && isEligibleForBagItem ->
-                                if (bagUseIsRareCandy) "USE" else "EVOLVE"
+                                when {
+                                    bagUseIsRareCandy -> "USE"
+                                    bagUseTmDef != null -> "TEACH"
+                                    bagUseMintTarget != null -> "MINT"
+                                    bagUseVitaminStat != null -> "BOOST"
+                                    bagUseIsAbilityMod -> "ABILITY"
+                                    else -> "EVOLVE"
+                                }
                             teamIdx >= 0 -> "T${teamIdx + 1}"
                             isStrolling -> "WALK"
                             isParkResident -> "PARK"
@@ -1265,6 +1397,222 @@ fun BoxGridScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { movePickerSlot = -1 }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+    }
+
+    // TM / HM Teach Move Dialog
+    val tmPair = tmTeachTarget
+    if (tmPair != null) {
+        val (targetMon, tmItemName) = tmPair
+        val tmDef = remember(tmItemName) { TmHmCatalog.findByItemName(tmItemName) }
+        val moveDef = remember(tmDef) { tmDef?.let { BattleDataCatalog.findMove(it.moveName) } }
+        Dialog(onDismissRequest = { tmTeachTarget = null }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Teach ${tmDef?.code ?: ""} ${tmDef?.moveName ?: tmItemName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (moveDef != null && tmDef != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "${moveDef.type.name} • ${moveDef.category.name} • Pwr ${moveDef.power} • Acc ${moveDef.accuracy}% • PP ${moveDef.maxPp}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = if (tmDef.isHm) {
+                                        "Reusable HM — stays in your Bag after teaching."
+                                    } else {
+                                        "Single-use TM — consumes 1x ${tmDef.itemName} from your Bag."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Select an empty move slot for ${targetMon.nickname}, or choose an existing move to replace:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (slot in 0 until 4) {
+                            val existingMove = targetMon.moves.getOrNull(slot)
+                            val existingDef = existingMove?.let { BattleDataCatalog.findMove(it) }
+                            val isEmpty = existingMove == null
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isEmpty) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                border = if (isEmpty) {
+                                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onTeachTmHm(targetMon, slot, tmItemName)
+                                        tmTeachTarget = null
+                                        pendingBagUseItem = null
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isEmpty) {
+                                                "+ Empty Slot ${slot + 1} (Teach here)"
+                                            } else {
+                                                "Replace: $existingMove"
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isEmpty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        if (existingDef != null) {
+                                            Text(
+                                                text = "${existingDef.type.name} • ${existingDef.category.name} • Pwr ${existingDef.power}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (isEmpty) "LEARN" else "SWAP",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { tmTeachTarget = null }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+    }
+
+    // Ability Capsule / Ability Patch Picker Dialog
+    val abilityPair = abilityChoiceTarget
+    if (abilityPair != null) {
+        val (targetMon, modItemName) = abilityPair
+        val includeHidden = ItemCatalog.isAbilityPatch(modItemName)
+        val abilityOptions = remember(targetMon.id, targetMon.speciesId, includeHidden) {
+            BattleDataCatalog.selectableAbilitiesFor(
+                speciesId = targetMon.speciesId,
+                primaryType = targetMon.types.firstOrNull() ?: PokemonType.NORMAL,
+                secondaryType = targetMon.types.getOrNull(1),
+                includeHidden = includeHidden
+            )
+        }
+        Dialog(onDismissRequest = { abilityChoiceTarget = null }) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (includeHidden) "Ability Patch" else "Ability Capsule",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Choose a new Ability for ${targetMon.nickname} (Current: ${targetMon.ability})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Column(
+                        modifier = Modifier
+                            .height(260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        abilityOptions.forEach { ab ->
+                            val isCurrent = ab.name.equals(targetMon.ability, ignoreCase = true)
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isCurrent) {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !isCurrent) {
+                                        onUseAbilityModifier(targetMon, modItemName, ab.name)
+                                        abilityChoiceTarget = null
+                                        pendingBagUseItem = null
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = ab.name,
+                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = if (isCurrent) "ACTIVE" else "SELECT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCurrent) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { abilityChoiceTarget = null }) { Text("Cancel") }
                     }
                 }
             }

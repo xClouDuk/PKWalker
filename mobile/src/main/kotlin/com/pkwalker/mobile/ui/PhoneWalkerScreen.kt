@@ -22,15 +22,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -40,11 +45,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -56,11 +63,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.pkwalker.mobile.data.CompanionState
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.engine.DowsingState
+import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
+import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.TemperatureFormatter
 import kotlinx.coroutines.delay
@@ -86,7 +97,9 @@ fun PhoneWalkerScreen(
     onToggleUncappedXp: (Boolean) -> Unit,
     onReturnStroll: () -> Unit,
     onGoToBox: () -> Unit,
-    onOpenPendingRouteEncounter: () -> Unit = {}
+    onOpenPendingRouteEncounter: () -> Unit = {},
+    latestGiftReveal: WakeGiftResult? = null,
+    onDismissGiftReveal: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val session = state.watchSession
@@ -94,13 +107,28 @@ fun PhoneWalkerScreen(
         CourseCatalog.findById(session.courseId.ifBlank { state.selectedCourseId })
     }
     val isLcd = state.theme == DisplayTheme.LCD_MONOCHROME
+    val maxCap = PkWalkerEngine.maxVisitorsFor(session)
 
     var animFrame by remember { mutableIntStateOf(0) }
+    var clockMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(450L)
             animFrame = (animFrame + 1) % 2
         }
+    }
+    LaunchedEffect(session.lastGiftOrBoredEpochMs, session.activePokemon?.id) {
+        while (true) {
+            clockMs = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+
+    val giftReady = remember(session.activePokemon?.id, session.lastGiftOrBoredEpochMs, clockMs) {
+        PkWalkerEngine.isGiftCheckReady(session, clockMs)
+    }
+    val giftCooldownMins = remember(session.activePokemon?.id, session.lastGiftOrBoredEpochMs, clockMs) {
+        PkWalkerEngine.giftCooldownRemainingMinutes(session, clockMs)
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "phone_walker_bounce")
@@ -121,6 +149,15 @@ fun PhoneWalkerScreen(
             repeatMode = RepeatMode.Reverse
         ),
         label = "phone_sway"
+    )
+    val heartPulse by infiniteTransition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gift_heart_pulse"
     )
 
     val shellBorder = if (isLcd) Color(0xFF0F380F) else Color(0xFFB71C1C)
@@ -176,7 +213,7 @@ fun PhoneWalkerScreen(
 
         if (state.pendingRouteEncounter != null && radarBattle == null) {
             item {
-                val activeName = session.activePokemon?.nickname ?: "Your companion"
+                val activePartner = session.activePokemon
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -190,18 +227,32 @@ fun PhoneWalkerScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Oh! $activeName has found someone?",
+                                text = if (activePartner != null) {
+                                    "Oh! ${activePartner.nickname} has found someone?"
+                                } else {
+                                    "Wild visitor waiting nearby!"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "A wild route visitor appeared near your Handheld Walker!",
+                                text = if (activePartner != null) {
+                                    "A wild route visitor appeared near your Handheld Walker!"
+                                } else {
+                                    "Send a companion from your Box to your Walker first so they can greet this visitor."
+                                },
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
                         Spacer(Modifier.size(8.dp))
-                        Button(onClick = onOpenPendingRouteEncounter) {
-                            Text("Meet Visitor!")
+                        if (activePartner != null) {
+                            Button(onClick = onOpenPendingRouteEncounter) {
+                                Text("Meet Visitor!")
+                            }
+                        } else {
+                            Button(onClick = onGoToBox) {
+                                Text("Pick Partner")
+                            }
                         }
                     }
                 }
@@ -281,7 +332,7 @@ fun PhoneWalkerScreen(
                     }
 
                     when {
-                        radarBattle != null -> {
+                        radarBattle != null && session.activePokemon != null -> {
                             val partner = session.activePokemon
                             val partnerBmp = remember(
                                 partner?.speciesId,
@@ -426,7 +477,7 @@ fun PhoneWalkerScreen(
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(96.dp)
+                                            .size(104.dp)
                                             .clickable(onClick = onCheckGift)
                                     ) {
                                         Image(
@@ -437,6 +488,55 @@ fun PhoneWalkerScreen(
                                                 .size(84.dp)
                                                 .offset { IntOffset(swayX, hopY) }
                                         )
+                                        if (giftReady) {
+                                            Surface(
+                                                color = Color.White,
+                                                shape = CircleShape,
+                                                border = BorderStroke(1.5.dp, Color(0xFFE53935)),
+                                                shadowElevation = 3.dp,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(2.dp)
+                                                    .size(28.dp)
+                                                    .scale(heartPulse)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Favorite,
+                                                        contentDescription = "Gift ready!",
+                                                        tint = Color(0xFFE53935),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (giftReady) {
+                                        Surface(
+                                            color = Color(0xFFE53935).copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(1.dp, Color(0xFFE53935).copy(alpha = 0.5f)),
+                                            modifier = Modifier.clickable(onClick = onCheckGift)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Favorite,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFE53935),
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = "Tap ${partner.nickname} — Gift check ready!",
+                                                    color = if (isLcd) lcdInk else Color(0xFFB71C1C),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
                                     }
                                     val shinyStar = if (partner.isShiny) " ★" else ""
                                     Text(
@@ -535,9 +635,29 @@ fun PhoneWalkerScreen(
                             FilledTonalButton(
                                 onClick = onCheckGift,
                                 enabled = dowsingState == null && session.activePokemon != null,
+                                colors = if (giftReady) {
+                                    ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = Color(0xFFFFEBEE),
+                                        contentColor = Color(0xFFC62828)
+                                    )
+                                } else {
+                                    ButtonDefaults.filledTonalButtonColors()
+                                },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("▶ Gift", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                                if (giftReady) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Favorite,
+                                        contentDescription = null,
+                                        tint = Color(0xFFE53935),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Gift!", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                } else {
+                                    val label = if (giftCooldownMins > 0) "Gift (${giftCooldownMins}m)" else "▶ Gift"
+                                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                                }
                             }
                         }
                     }
@@ -551,14 +671,14 @@ fun PhoneWalkerScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Current Stroll Bag", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val visitorSummary = if (session.caughtVisitors.isEmpty()) {
-                        "None (${session.caughtVisitors.size}/3)"
+                        "None (${session.caughtVisitors.size}/$maxCap)"
                     } else {
-                        "${session.caughtVisitors.joinToString { it.speciesName + if (it.isShiny) " ★" else "" }} (${session.caughtVisitors.size}/3)"
+                        "${session.caughtVisitors.joinToString { it.speciesName + if (it.isShiny) " ★" else "" }} (${session.caughtVisitors.size}/$maxCap)"
                     }
                     val itemSummary = if (session.foundItems.isEmpty()) {
-                        "None (${session.foundItems.size}/3)"
+                        "None (${session.foundItems.size}/$maxCap)"
                     } else {
-                        "${session.foundItems.joinToString { it.name }} (${session.foundItems.size}/3)"
+                        "${session.foundItems.joinToString { it.name }} (${session.foundItems.size}/$maxCap)"
                     }
                     Text("Visitors: $visitorSummary", style = MaterialTheme.typography.bodySmall)
                     Text("Items: $itemSummary", style = MaterialTheme.typography.bodySmall)
@@ -604,6 +724,138 @@ fun PhoneWalkerScreen(
                         ) {
                             Text("Change Route")
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (latestGiftReveal is WakeGiftResult.ItemGift || latestGiftReveal is WakeGiftResult.WattsGift) {
+        val partner = session.activePokemon
+        val partnerBmp = remember(partner?.speciesId, partner?.isShiny, state.spritePackVersion, state.theme) {
+            partner?.let {
+                ParkSpriteRenderer.renderParkSprite(
+                    context = context,
+                    pokemon = it,
+                    animationFrame = 1,
+                    outputSizePx = 128,
+                    lcdMonochrome = isLcd
+                )
+            }
+        }
+        Dialog(onDismissRequest = onDismissGiftReveal) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(2.dp, Color(0xFFE53935).copy(alpha = 0.7f)),
+                tonalElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = Color(0xFFE53935),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "Gift from ${partner?.nickname ?: "Partner"}!",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = Color(0xFFE53935),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    if (partnerBmp != null) {
+                        Image(
+                            bitmap = partnerBmp.asImageBitmap(),
+                            contentDescription = partner?.nickname ?: "Partner",
+                            filterQuality = FilterQuality.None,
+                            modifier = Modifier.size(84.dp)
+                        )
+                    }
+                    when (latestGiftReveal) {
+                        is WakeGiftResult.ItemGift -> {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = latestGiftReveal.item.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = "${latestGiftReveal.item.category} • Added to Stroll Bag",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    )
+                                    Text(
+                                        text = ItemCatalog.describe(latestGiftReveal.item.name),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                        is WakeGiftResult.WattsGift -> {
+                            Surface(
+                                color = Color(0xFFFFF8E1),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, Color(0xFFFFB300)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "+${latestGiftReveal.wattsAwarded} W",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFE65100)
+                                    )
+                                    Text(
+                                        text = if (latestGiftReveal.fromFullBagFallback) {
+                                            "Your stroll item bag was full, so your partner found extra Watts instead!"
+                                        } else {
+                                            "Your bond with ${partner?.nickname ?: "your partner"} earned bonus Watts!"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = TextAlign.Center,
+                                        color = Color(0xFF4E342E)
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
+                    Button(
+                        onClick = onDismissGiftReveal,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Awesome! Collect Gift")
                     }
                 }
             }

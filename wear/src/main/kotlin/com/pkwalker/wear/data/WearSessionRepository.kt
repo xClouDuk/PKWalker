@@ -514,6 +514,7 @@ class WearSessionRepository(private val context: Context) {
             pendingLevelUps = 0,
             caughtVisitors = emptyList(),
             foundItems = emptyList(),
+            seenSpeciesIds = emptySet(),
             lastCompanionTickEpochMs = 0L,
             lastEventText = "Returned from stroll!"
         )

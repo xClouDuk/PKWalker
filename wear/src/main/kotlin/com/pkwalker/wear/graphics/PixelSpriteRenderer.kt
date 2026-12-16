@@ -44,7 +44,8 @@ object PixelSpriteRenderer {
         outputSizePx: Int = 160,
         ambientMode: Boolean = false,
         animationFrame: Int = 0,
-        showMoodBadge: Boolean = false
+        showMoodBadge: Boolean = false,
+        showGiftHeart: Boolean = false
     ): Bitmap {
         val customFile = pokemon?.let { findSpritePackFile(context, it.speciesId, it.isShiny) }
         val baseSprite = if (customFile != null) {
@@ -77,7 +78,9 @@ object PixelSpriteRenderer {
         val destRect = Rect(left, top, left + drawW, top + drawH)
         canvas.drawBitmap(baseSprite, null, destRect, paint)
 
-        if (pokemon != null && showMoodBadge) {
+        if (pokemon != null && showGiftHeart && !ambientMode) {
+            drawPixelGiftHeart(canvas, theme, outputSizePx)
+        } else if (pokemon != null && showMoodBadge) {
             drawPixelMoodBadge(canvas, mood, theme, ambientMode, outputSizePx)
         }
         return out
@@ -351,6 +354,52 @@ object PixelSpriteRenderer {
                     val top = startY + py * unit
                     canvas.drawRect(left, top, left + unit, top + unit, pixelPaint)
                 }
+            }
+        }
+    }
+
+    private fun drawPixelGiftHeart(
+        canvas: Canvas,
+        theme: DisplayTheme,
+        size: Int
+    ) {
+        val pattern = arrayOf(
+            ".##...##.",
+            "#HH#.#RR#",
+            "#HRRRRRR#",
+            "#RRRRRRR#",
+            ".#RRRRR#.",
+            "..#RRR#..",
+            "...#R#...",
+            "....#...."
+        )
+        val unit = (size * 0.032f).coerceAtLeast(2.5f)
+        val startX = size - (9 * unit) - (size * 0.03f)
+        val startY = size * 0.03f
+        val borderPaint = Paint().apply {
+            color = if (theme == DisplayTheme.LCD_MONOCHROME) LCD_DARKEST else Color.rgb(120, 12, 24)
+            isAntiAlias = false
+        }
+        val fillPaint = Paint().apply {
+            color = if (theme == DisplayTheme.LCD_MONOCHROME) LCD_DARK else Color.rgb(235, 36, 54)
+            isAntiAlias = false
+        }
+        val highlightPaint = Paint().apply {
+            color = if (theme == DisplayTheme.LCD_MONOCHROME) LCD_LIGHTEST else Color.rgb(255, 195, 200)
+            isAntiAlias = false
+        }
+        for (py in pattern.indices) {
+            val row = pattern[py]
+            for (px in row.indices) {
+                val p = when (row[px]) {
+                    '#' -> borderPaint
+                    'R' -> fillPaint
+                    'H' -> highlightPaint
+                    else -> null
+                } ?: continue
+                val left = startX + px * unit
+                val top = startY + py * unit
+                canvas.drawRect(left, top, left + unit, top + unit, p)
             }
         }
     }

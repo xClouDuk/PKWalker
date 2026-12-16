@@ -226,5 +226,9 @@ data class StrollSession(
     val trainerOtName: String = "",
     val trainerTid: Int = 0,
     val trainerSid: Int = 0,
+    val unlockedEmblemsCount: Int = 0,
+    val phoneWattsEarned: Long = 0L,
+    val phoneWattsSpent: Long = 0L,
+    val seenSpeciesIds: Set<Int> = emptySet(),
     val updatedAtEpochMs: Long = 0L
 )

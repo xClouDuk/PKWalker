@@ -72,6 +72,28 @@ object BattleDataCatalog {
         MoveDefinition(416, "Giga Impact", PokemonType.NORMAL, MoveCategory.PHYSICAL, 150, 90, 5),
         MoveDefinition(589, "Play Nice", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 20),
         MoveDefinition(851, "Tera Blast", PokemonType.NORMAL, MoveCategory.SPECIAL, 80, 100, 10),
+        MoveDefinition(14, "Swords Dance", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(15, "Cut", PokemonType.NORMAL, MoveCategory.PHYSICAL, 50, 95, 30),
+        MoveDefinition(46, "Roar", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(63, "Hyper Beam", PokemonType.NORMAL, MoveCategory.SPECIAL, 150, 90, 5),
+        MoveDefinition(70, "Strength", PokemonType.NORMAL, MoveCategory.PHYSICAL, 80, 100, 15),
+        MoveDefinition(153, "Explosion", PokemonType.NORMAL, MoveCategory.PHYSICAL, 250, 100, 5),
+        MoveDefinition(164, "Substitute", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 10),
+        MoveDefinition(182, "Protect", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 10, priority = 4),
+        MoveDefinition(206, "False Swipe", PokemonType.NORMAL, MoveCategory.PHYSICAL, 40, 100, 40),
+        MoveDefinition(207, "Swagger", PokemonType.NORMAL, MoveCategory.STATUS, 0, 85, 15),
+        MoveDefinition(213, "Attract", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 15),
+        MoveDefinition(214, "Sleep Talk", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 10),
+        MoveDefinition(218, "Frustration", PokemonType.NORMAL, MoveCategory.PHYSICAL, 75, 100, 20),
+        MoveDefinition(219, "Safeguard", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 25),
+        MoveDefinition(237, "Hidden Power", PokemonType.NORMAL, MoveCategory.SPECIAL, 60, 100, 15),
+        MoveDefinition(244, "Psych Up", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 10),
+        MoveDefinition(263, "Facade", PokemonType.NORMAL, MoveCategory.PHYSICAL, 70, 100, 20),
+        MoveDefinition(267, "Nature Power", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(496, "Round", PokemonType.NORMAL, MoveCategory.SPECIAL, 60, 100, 15),
+        MoveDefinition(497, "Echoed Voice", PokemonType.NORMAL, MoveCategory.SPECIAL, 40, 100, 15),
+        MoveDefinition(526, "Work Up", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 30),
+        MoveDefinition(590, "Confide", PokemonType.NORMAL, MoveCategory.STATUS, 0, 100, 20),
 
         // Electric
         MoveDefinition(84, "Thunder Shock", PokemonType.ELECTRIC, MoveCategory.SPECIAL, 40, 100, 30),
@@ -84,6 +106,8 @@ object BattleDataCatalog {
         MoveDefinition(486, "Electro Ball", PokemonType.ELECTRIC, MoveCategory.SPECIAL, 65, 100, 10),
         MoveDefinition(528, "Wild Charge", PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 90, 100, 15),
         MoveDefinition(609, "Nuzzle", PokemonType.ELECTRIC, MoveCategory.PHYSICAL, 20, 100, 20),
+        MoveDefinition(451, "Charge Beam", PokemonType.ELECTRIC, MoveCategory.SPECIAL, 50, 90, 10),
+        MoveDefinition(521, "Volt Switch", PokemonType.ELECTRIC, MoveCategory.SPECIAL, 70, 100, 20),
 
         // Grass
         MoveDefinition(22, "Vine Whip", PokemonType.GRASS, MoveCategory.PHYSICAL, 45, 100, 25),
@@ -98,6 +122,7 @@ object BattleDataCatalog {
         MoveDefinition(438, "Power Whip", PokemonType.GRASS, MoveCategory.PHYSICAL, 120, 85, 10),
         MoveDefinition(670, "Leafage", PokemonType.GRASS, MoveCategory.PHYSICAL, 40, 100, 40),
         MoveDefinition(885, "Trailblaze", PokemonType.GRASS, MoveCategory.PHYSICAL, 50, 100, 20),
+        MoveDefinition(447, "Grass Knot", PokemonType.GRASS, MoveCategory.SPECIAL, 80, 100, 20),
 
         // Fire
         MoveDefinition(52, "Ember", PokemonType.FIRE, MoveCategory.SPECIAL, 40, 100, 25),
@@ -109,6 +134,9 @@ object BattleDataCatalog {
         MoveDefinition(424, "Fire Fang", PokemonType.FIRE, MoveCategory.PHYSICAL, 65, 95, 15),
         MoveDefinition(481, "Flame Burst", PokemonType.FIRE, MoveCategory.SPECIAL, 70, 100, 15),
         MoveDefinition(488, "Flame Charge", PokemonType.FIRE, MoveCategory.PHYSICAL, 50, 100, 20),
+        MoveDefinition(241, "Sunny Day", PokemonType.FIRE, MoveCategory.STATUS, 0, 100, 5),
+        MoveDefinition(261, "Will-O-Wisp", PokemonType.FIRE, MoveCategory.STATUS, 0, 85, 15),
+        MoveDefinition(315, "Overheat", PokemonType.FIRE, MoveCategory.SPECIAL, 130, 90, 5),
 
         // Water
         MoveDefinition(55, "Water Gun", PokemonType.WATER, MoveCategory.SPECIAL, 40, 100, 25),
@@ -120,6 +148,9 @@ object BattleDataCatalog {
         MoveDefinition(453, "Aqua Jet", PokemonType.WATER, MoveCategory.PHYSICAL, 40, 100, 20, priority = 1),
         MoveDefinition(503, "Scald", PokemonType.WATER, MoveCategory.SPECIAL, 80, 100, 15),
         MoveDefinition(710, "Liquidation", PokemonType.WATER, MoveCategory.PHYSICAL, 85, 100, 10),
+        MoveDefinition(127, "Waterfall", PokemonType.WATER, MoveCategory.PHYSICAL, 80, 100, 15),
+        MoveDefinition(240, "Rain Dance", PokemonType.WATER, MoveCategory.STATUS, 0, 100, 5),
+        MoveDefinition(291, "Dive", PokemonType.WATER, MoveCategory.PHYSICAL, 80, 100, 10),
 
         // Flying
         MoveDefinition(16, "Gust", PokemonType.FLYING, MoveCategory.SPECIAL, 40, 100, 35),
@@ -130,6 +161,9 @@ object BattleDataCatalog {
         MoveDefinition(403, "Air Slash", PokemonType.FLYING, MoveCategory.SPECIAL, 75, 95, 15),
         MoveDefinition(413, "Brave Bird", PokemonType.FLYING, MoveCategory.PHYSICAL, 120, 100, 15),
         MoveDefinition(542, "Hurricane", PokemonType.FLYING, MoveCategory.SPECIAL, 110, 70, 10),
+        MoveDefinition(355, "Roost", PokemonType.FLYING, MoveCategory.STATUS, 0, 100, 10),
+        MoveDefinition(507, "Sky Drop", PokemonType.FLYING, MoveCategory.PHYSICAL, 60, 100, 10),
+        MoveDefinition(512, "Acrobatics", PokemonType.FLYING, MoveCategory.PHYSICAL, 55, 100, 15),
 
         // Bug
         MoveDefinition(81, "String Shot", PokemonType.BUG, MoveCategory.STATUS, 0, 95, 40),
@@ -138,6 +172,9 @@ object BattleDataCatalog {
         MoveDefinition(405, "Bug Buzz", PokemonType.BUG, MoveCategory.SPECIAL, 90, 100, 10),
         MoveDefinition(450, "Bug Bite", PokemonType.BUG, MoveCategory.PHYSICAL, 60, 100, 20),
         MoveDefinition(522, "Struggle Bug", PokemonType.BUG, MoveCategory.SPECIAL, 50, 100, 20),
+        MoveDefinition(141, "Leech Life", PokemonType.BUG, MoveCategory.PHYSICAL, 80, 100, 10),
+        MoveDefinition(369, "U-turn", PokemonType.BUG, MoveCategory.PHYSICAL, 70, 100, 20),
+        MoveDefinition(611, "Infestation", PokemonType.BUG, MoveCategory.SPECIAL, 20, 100, 20),
 
         // Poison
         MoveDefinition(40, "Poison Sting", PokemonType.POISON, MoveCategory.PHYSICAL, 15, 100, 35),
@@ -145,6 +182,8 @@ object BattleDataCatalog {
         MoveDefinition(398, "Poison Jab", PokemonType.POISON, MoveCategory.PHYSICAL, 80, 100, 20),
         MoveDefinition(440, "Cross Poison", PokemonType.POISON, MoveCategory.PHYSICAL, 70, 100, 20),
         MoveDefinition(474, "Venoshock", PokemonType.POISON, MoveCategory.SPECIAL, 65, 100, 10),
+        MoveDefinition(92, "Toxic", PokemonType.POISON, MoveCategory.STATUS, 0, 90, 10),
+        MoveDefinition(482, "Sludge Wave", PokemonType.POISON, MoveCategory.SPECIAL, 95, 100, 10),
 
         // Ground
         MoveDefinition(89, "Earthquake", PokemonType.GROUND, MoveCategory.PHYSICAL, 100, 100, 10),
@@ -160,6 +199,9 @@ object BattleDataCatalog {
         MoveDefinition(317, "Rock Tomb", PokemonType.ROCK, MoveCategory.PHYSICAL, 60, 95, 15),
         MoveDefinition(408, "Power Gem", PokemonType.ROCK, MoveCategory.SPECIAL, 80, 100, 20),
         MoveDefinition(444, "Stone Edge", PokemonType.ROCK, MoveCategory.PHYSICAL, 100, 80, 5),
+        MoveDefinition(201, "Sandstorm", PokemonType.ROCK, MoveCategory.STATUS, 0, 100, 10),
+        MoveDefinition(397, "Rock Polish", PokemonType.ROCK, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(479, "Smack Down", PokemonType.ROCK, MoveCategory.PHYSICAL, 50, 100, 15),
 
         // Fighting
         MoveDefinition(2, "Karate Chop", PokemonType.FIGHTING, MoveCategory.PHYSICAL, 50, 100, 25),
@@ -169,6 +211,9 @@ object BattleDataCatalog {
         MoveDefinition(370, "Close Combat", PokemonType.FIGHTING, MoveCategory.PHYSICAL, 120, 100, 5),
         MoveDefinition(396, "Aura Sphere", PokemonType.FIGHTING, MoveCategory.SPECIAL, 80, 100, 20),
         MoveDefinition(409, "Drain Punch", PokemonType.FIGHTING, MoveCategory.PHYSICAL, 75, 100, 10),
+        MoveDefinition(339, "Bulk Up", PokemonType.FIGHTING, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(411, "Focus Blast", PokemonType.FIGHTING, MoveCategory.SPECIAL, 120, 70, 5),
+        MoveDefinition(490, "Low Sweep", PokemonType.FIGHTING, MoveCategory.PHYSICAL, 65, 100, 20),
 
         // Psychic
         MoveDefinition(93, "Confusion", PokemonType.PSYCHIC, MoveCategory.SPECIAL, 50, 100, 25),
@@ -178,6 +223,11 @@ object BattleDataCatalog {
         MoveDefinition(149, "Psywave", PokemonType.PSYCHIC, MoveCategory.SPECIAL, 55, 100, 15),
         MoveDefinition(428, "Zen Headbutt", PokemonType.PSYCHIC, MoveCategory.PHYSICAL, 80, 90, 15),
         MoveDefinition(473, "Psyshock", PokemonType.PSYCHIC, MoveCategory.SPECIAL, 80, 100, 10),
+        MoveDefinition(115, "Reflect", PokemonType.PSYCHIC, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(138, "Dream Eater", PokemonType.PSYCHIC, MoveCategory.SPECIAL, 100, 100, 15),
+        MoveDefinition(156, "Rest", PokemonType.PSYCHIC, MoveCategory.STATUS, 0, 100, 10),
+        MoveDefinition(347, "Calm Mind", PokemonType.PSYCHIC, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(433, "Trick Room", PokemonType.PSYCHIC, MoveCategory.STATUS, 0, 100, 5, priority = -7),
 
         // Ghost
         MoveDefinition(122, "Lick", PokemonType.GHOST, MoveCategory.PHYSICAL, 30, 100, 30),
@@ -193,6 +243,9 @@ object BattleDataCatalog {
         MoveDefinition(196, "Icy Wind", PokemonType.ICE, MoveCategory.SPECIAL, 55, 95, 15),
         MoveDefinition(420, "Ice Shard", PokemonType.ICE, MoveCategory.PHYSICAL, 40, 100, 30, priority = 1),
         MoveDefinition(556, "Icicle Crash", PokemonType.ICE, MoveCategory.PHYSICAL, 85, 90, 10),
+        MoveDefinition(258, "Hail", PokemonType.ICE, MoveCategory.STATUS, 0, 100, 10),
+        MoveDefinition(524, "Frost Breath", PokemonType.ICE, MoveCategory.SPECIAL, 60, 90, 10),
+        MoveDefinition(694, "Aurora Veil", PokemonType.ICE, MoveCategory.STATUS, 0, 100, 20),
 
         // Dragon
         MoveDefinition(225, "Dragon Breath", PokemonType.DRAGON, MoveCategory.SPECIAL, 60, 100, 20),
@@ -200,6 +253,7 @@ object BattleDataCatalog {
         MoveDefinition(406, "Dragon Pulse", PokemonType.DRAGON, MoveCategory.SPECIAL, 85, 100, 10),
         MoveDefinition(434, "Draco Meteor", PokemonType.DRAGON, MoveCategory.SPECIAL, 130, 90, 5),
         MoveDefinition(530, "Dual Chop", PokemonType.DRAGON, MoveCategory.PHYSICAL, 80, 90, 15),
+        MoveDefinition(525, "Dragon Tail", PokemonType.DRAGON, MoveCategory.PHYSICAL, 60, 90, 10, priority = -6),
 
         // Dark
         MoveDefinition(44, "Bite", PokemonType.DARK, MoveCategory.PHYSICAL, 60, 100, 25),
@@ -208,6 +262,13 @@ object BattleDataCatalog {
         MoveDefinition(399, "Dark Pulse", PokemonType.DARK, MoveCategory.SPECIAL, 80, 100, 15),
         MoveDefinition(400, "Night Slash", PokemonType.DARK, MoveCategory.PHYSICAL, 70, 100, 15),
         MoveDefinition(555, "Snarl", PokemonType.DARK, MoveCategory.SPECIAL, 55, 95, 15),
+        MoveDefinition(168, "Thief", PokemonType.DARK, MoveCategory.PHYSICAL, 60, 100, 25),
+        MoveDefinition(259, "Torment", PokemonType.DARK, MoveCategory.STATUS, 0, 100, 15),
+        MoveDefinition(269, "Taunt", PokemonType.DARK, MoveCategory.STATUS, 0, 100, 20),
+        MoveDefinition(373, "Embargo", PokemonType.DARK, MoveCategory.STATUS, 0, 100, 15),
+        MoveDefinition(374, "Fling", PokemonType.DARK, MoveCategory.PHYSICAL, 50, 100, 10),
+        MoveDefinition(511, "Quash", PokemonType.DARK, MoveCategory.STATUS, 0, 100, 15),
+        MoveDefinition(693, "Brutal Swing", PokemonType.DARK, MoveCategory.PHYSICAL, 60, 100, 20),
 
         // Steel
         MoveDefinition(231, "Iron Tail", PokemonType.STEEL, MoveCategory.PHYSICAL, 100, 75, 15),
@@ -215,6 +276,9 @@ object BattleDataCatalog {
         MoveDefinition(418, "Bullet Punch", PokemonType.STEEL, MoveCategory.PHYSICAL, 40, 100, 30, priority = 1),
         MoveDefinition(430, "Flash Cannon", PokemonType.STEEL, MoveCategory.SPECIAL, 80, 100, 10),
         MoveDefinition(442, "Iron Head", PokemonType.STEEL, MoveCategory.PHYSICAL, 80, 100, 15),
+        MoveDefinition(211, "Steel Wing", PokemonType.STEEL, MoveCategory.PHYSICAL, 70, 90, 25),
+        MoveDefinition(360, "Gyro Ball", PokemonType.STEEL, MoveCategory.PHYSICAL, 75, 100, 5),
+        MoveDefinition(684, "Smart Strike", PokemonType.STEEL, MoveCategory.PHYSICAL, 70, 100, 10),
 
         // Fairy
         MoveDefinition(186, "Sweet Kiss", PokemonType.FAIRY, MoveCategory.STATUS, 0, 75, 10),
@@ -341,16 +405,61 @@ object BattleDataCatalog {
         PokemonType.FAIRY to AbilityEntry(56, "Cute Charm")
     )
 
+    private val extraHiddenAbilities: List<AbilityEntry> = listOf(
+        AbilityEntry(102, "Leaf Guard"),
+        AbilityEntry(94, "Solar Power"),
+        AbilityEntry(44, "Rain Dish"),
+        AbilityEntry(95, "Quick Feet"),
+        AbilityEntry(26, "Levitate"),
+        AbilityEntry(148, "Analytic"),
+        AbilityEntry(158, "Prankster"),
+        AbilityEntry(156, "Magic Bounce"),
+        AbilityEntry(153, "Moxie"),
+        AbilityEntry(154, "Justified"),
+        AbilityEntry(168, "Protean"),
+        AbilityEntry(120, "Reckless"),
+        AbilityEntry(35, "Illuminate"),
+        AbilityEntry(132, "Friend Guard")
+    )
+
+    private val allAbilitiesList: List<AbilityEntry> =
+        (curatedAbilities.values + typeFallbackAbilities.values + extraHiddenAbilities)
+            .distinctBy { it.name.lowercase() }
+
     private val allAbilitiesByName: Map<String, AbilityEntry> =
-        (curatedAbilities.values + typeFallbackAbilities.values).associateBy { it.name.lowercase() }
+        allAbilitiesList.associateBy { it.name.lowercase() }
 
     fun abilityForSpecies(speciesId: Int, primaryType: PokemonType): AbilityEntry =
         curatedAbilities[speciesId] ?: typeFallbackAbilities[primaryType] ?: AbilityEntry(51, "Keen Eye")
 
+    fun selectableAbilitiesFor(
+        speciesId: Int,
+        primaryType: PokemonType,
+        secondaryType: PokemonType? = null,
+        includeHidden: Boolean = false
+    ): List<AbilityEntry> {
+        val standardPool = buildList {
+            curatedAbilities[speciesId]?.let { add(it) }
+            typeFallbackAbilities[primaryType]?.let { add(it) }
+            secondaryType?.let { typeFallbackAbilities[it]?.let { ab -> add(ab) } }
+            add(AbilityEntry(51, "Keen Eye"))
+            add(AbilityEntry(62, "Guts"))
+            add(AbilityEntry(5, "Sturdy"))
+            add(AbilityEntry(22, "Intimidate"))
+            add(AbilityEntry(12, "Compound Eyes"))
+        }.distinctBy { it.name.lowercase() }
+
+        return if (!includeHidden) {
+            standardPool
+        } else {
+            (standardPool + extraHiddenAbilities).distinctBy { it.name.lowercase() }
+        }
+    }
+
     fun findAbilityByName(name: String): AbilityEntry? = allAbilitiesByName[name.trim().lowercase()]
 
     fun findAbilityNameById(id: Int): String? =
-        (curatedAbilities.values + typeFallbackAbilities.values).firstOrNull { it.id == id }?.name
+        allAbilitiesList.firstOrNull { it.id == id }?.name
 
     private val curatedLearnsets: Map<Int, List<LearnsetEntry>> = mapOf(
         1 to listOf(

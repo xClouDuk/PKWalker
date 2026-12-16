@@ -3,6 +3,8 @@ package com.pkwalker.shared.engine
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.catalog.NationalDexCatalog
+import com.pkwalker.shared.catalog.TmHmCatalog
+import com.pkwalker.shared.progression.EmblemCatalog
 import com.pkwalker.shared.model.Course
 import com.pkwalker.shared.model.PokemonType
 import com.pkwalker.shared.model.StrollSession
@@ -129,6 +131,32 @@ object PkWalkerEngine {
     const val SHINY_ODDS_HIGH_STEPS = 1024
     const val SHINY_BOOST_STEP_THRESHOLD = 10_000
 
+    fun maxVisitorsFor(session: StrollSession): Int =
+        EmblemCatalog.strollCapacityFor(session.unlockedEmblemsCount)
+
+    fun maxItemsFor(session: StrollSession): Int =
+        EmblemCatalog.strollCapacityFor(session.unlockedEmblemsCount)
+
+    fun isGiftCheckReady(
+        session: StrollSession,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (session.activePokemon == null) return false
+        if (session.lastGiftOrBoredEpochMs <= 0L) return true
+        val elapsed = nowEpochMs - session.lastGiftOrBoredEpochMs
+        return elapsed !in 0 until ONE_HOUR_MS
+    }
+
+    fun giftCooldownRemainingMinutes(
+        session: StrollSession,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): Int {
+        if (session.activePokemon == null || session.lastGiftOrBoredEpochMs <= 0L) return 0
+        val elapsed = nowEpochMs - session.lastGiftOrBoredEpochMs
+        if (elapsed !in 0 until ONE_HOUR_MS) return 0
+        return (((ONE_HOUR_MS - elapsed) + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+    }
+
     fun applySteps(
         session: StrollSession,
         deltaSteps: Int,
@@ -244,7 +272,8 @@ object PkWalkerEngine {
             (nowEpochMs - session.strollStartedAtEpochMs) >= ONE_HOUR_MS
 
         if (stepsThisHour >= MIN_STEPS_FOR_ITEM_GIFT) {
-            if (session.foundItems.size >= MAX_FOUND_ITEMS) {
+            val maxItems = maxItemsFor(session)
+            if (session.foundItems.size >= maxItems) {
                 val msg = "Bag full! ${partner.nickname} gave +$FULL_BAG_GIFT_WATTS W!"
                 val updated = session.copy(
                     watts = session.watts + FULL_BAG_GIFT_WATTS,
@@ -262,8 +291,13 @@ object PkWalkerEngine {
             val orderedTable = course.itemPool.sortedByDescending { it.minSteps }
             val index = giftTableIndexForHourlySteps(stepsThisHour)
                 .coerceIn(0, (orderedTable.size - 2).coerceAtLeast(0)) // index 9 (last) never gifted
-            val drop = orderedTable[index]
-            val giftedItem = WalkerItem(drop.itemId, drop.name, drop.category, 1)
+            val tmRoll = rng.nextInt(100)
+            val giftedItem = if (tmRoll in 80..99) {
+                TmHmCatalog.pickGiftTmHm(course, stepsThisHour, rng)
+            } else {
+                val drop = orderedTable[index]
+                WalkerItem(drop.itemId, drop.name, drop.category, 1)
+            }
             val msg = "${partner.nickname} gifted ${giftedItem.name}!"
             val updated = session.copy(
                 foundItems = session.foundItems + giftedItem,
@@ -331,11 +365,15 @@ object PkWalkerEngine {
         session: StrollSession,
         rng: Random = Random.Default
     ): RadarStartResult {
+        if (session.activePokemon == null) {
+            return RadarStartResult.Unavailable("Send a companion on a stroll first before using PK Radar.")
+        }
         if (session.watts < RADAR_COST_WATTS) {
             return RadarStartResult.Unavailable("Need $RADAR_COST_WATTS W for PK Radar.")
         }
-        if (session.caughtVisitors.size >= MAX_CAUGHT_VISITORS) {
-            return RadarStartResult.Unavailable("Visitor slots full (max $MAX_CAUGHT_VISITORS). Return stroll first.")
+        val maxVisitors = maxVisitorsFor(session)
+        if (session.caughtVisitors.size >= maxVisitors) {
+            return RadarStartResult.Unavailable("Visitor slots full (max $maxVisitors). Return stroll first.")
         }
 
         val course = CourseCatalog.findById(session.courseId)
@@ -369,6 +407,7 @@ object PkWalkerEngine {
         val updatedSession = session.copy(
             watts = session.watts - RADAR_COST_WATTS,
             mood = WalkerMood.CURIOUS,
+            seenSpeciesIds = session.seenSpeciesIds + wild.speciesId,
             lastEventText = "Spotted ${if (shinyRoll) "★ shiny " else "wild "}${wild.speciesName}!"
         )
 
@@ -549,7 +588,7 @@ object PkWalkerEngine {
     }
 
     fun commitCaughtVisitor(session: StrollSession, visitor: WalkerPokemon): StrollSession {
-        if (session.caughtVisitors.size >= MAX_CAUGHT_VISITORS) return session
+        if (session.caughtVisitors.size >= maxVisitorsFor(session)) return session
         return session.copy(
             caughtVisitors = session.caughtVisitors + visitor.copy(friendship = 70),
             mood = WalkerMood.HAPPY,
@@ -564,17 +603,23 @@ object PkWalkerEngine {
         if (session.watts < DOWSING_COST_WATTS) {
             return DowsingStartResult.Unavailable("Need $DOWSING_COST_WATTS W for Dowsing.")
         }
-        if (session.foundItems.size >= MAX_FOUND_ITEMS) {
-            return DowsingStartResult.Unavailable("Item bag full (max $MAX_FOUND_ITEMS). Return stroll first.")
+        val maxItems = maxItemsFor(session)
+        if (session.foundItems.size >= maxItems) {
+            return DowsingStartResult.Unavailable("Item bag full (max $maxItems). Return stroll first.")
         }
 
         val course = CourseCatalog.findById(session.courseId)
-        val useHeldPool = rng.nextInt(100) < 45
-        val drop = if (useHeldPool) {
-            val heldPool = ItemCatalog.dowsingBonusDrops(course, session.stepsThisStroll)
-            pickWeightedFromList(heldPool, rng)
-        } else {
-            pickWeightedItem(course, session.stepsThisStroll, rng)
+        val bucket = rng.nextInt(100)
+        val drop = when {
+            bucket < 45 -> pickWeightedItem(course, session.stepsThisStroll, rng)
+            bucket < 80 -> {
+                val heldPool = ItemCatalog.dowsingBonusDrops(course, session.stepsThisStroll)
+                pickWeightedFromList(heldPool, rng)
+            }
+            else -> {
+                val tmPool = TmHmCatalog.dowsingDrops(course, session.stepsThisStroll)
+                pickWeightedFromList(tmPool, rng)
+            }
         }
         val item = WalkerItem(drop.itemId, drop.name, drop.category, 1)
         val updated = session.copy(
@@ -623,7 +668,7 @@ object PkWalkerEngine {
     }
 
     fun commitFoundItem(session: StrollSession, item: WalkerItem): StrollSession {
-        if (session.foundItems.size >= MAX_FOUND_ITEMS) return session
+        if (session.foundItems.size >= maxItemsFor(session)) return session
         return session.copy(
             foundItems = session.foundItems + item,
             mood = WalkerMood.HAPPY,
@@ -705,7 +750,17 @@ object PkWalkerEngine {
             else ->
                 local.lastHealthEpochDay to maxOf(local.lastHealthDailySteps, incoming.lastHealthDailySteps)
         }
+        val maxPhoneEarned = maxOf(local.phoneWattsEarned, incoming.phoneWattsEarned)
+        val maxPhoneSpent = maxOf(local.phoneWattsSpent, incoming.phoneWattsSpent)
+        val missingPhoneEarned = (maxPhoneEarned - base.phoneWattsEarned).coerceAtLeast(0L)
+        val missingPhoneSpent = (maxPhoneSpent - base.phoneWattsSpent).coerceAtLeast(0L)
+        val reconciledWatts = (base.watts.toLong() + missingPhoneEarned - missingPhoneSpent)
+            .coerceAtLeast(0L)
+            .toInt()
         return base.copy(
+            watts = reconciledWatts,
+            phoneWattsEarned = maxPhoneEarned,
+            phoneWattsSpent = maxPhoneSpent,
             lifetimeSteps = maxOf(local.lifetimeSteps, incoming.lifetimeSteps),
             lifetimeWatts = maxOf(local.lifetimeWatts, incoming.lifetimeWatts),
             totalCompanionSeconds = maxOf(local.totalCompanionSeconds, incoming.totalCompanionSeconds),
@@ -715,6 +770,8 @@ object PkWalkerEngine {
             shinyEncountered = maxOf(local.shinyEncountered, incoming.shinyEncountered),
             totalItemsFound = maxOf(local.totalItemsFound, incoming.totalItemsFound),
             totalGiftsReceived = maxOf(local.totalGiftsReceived, incoming.totalGiftsReceived),
+            unlockedEmblemsCount = maxOf(local.unlockedEmblemsCount, incoming.unlockedEmblemsCount),
+            seenSpeciesIds = local.seenSpeciesIds + incoming.seenSpeciesIds,
             lastHealthDailySteps = mergedHealthDaily,
             lastHealthEpochDay = mergedHealthDay,
             updatedAtEpochMs = maxOf(local.updatedAtEpochMs, incoming.updatedAtEpochMs)

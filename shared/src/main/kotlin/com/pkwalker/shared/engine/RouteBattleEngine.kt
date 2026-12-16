@@ -375,18 +375,46 @@ object RouteBattleEngine {
             computedLevel++
         }
         val evGain = (defeatCount * 2).coerceIn(1, 8)
-        val currentEvTotal = companion.evs.hp + companion.evs.atk + companion.evs.def +
-            companion.evs.spAtk + companion.evs.spDef + companion.evs.speed
-        val remainingEvCap = (510 - currentEvTotal).coerceAtLeast(0)
-        val addSpeed = evGain.coerceAtMost(252 - companion.evs.speed).coerceAtMost(remainingEvCap)
-        val addAtk = evGain.coerceAtMost(252 - companion.evs.atk).coerceAtMost((remainingEvCap - addSpeed).coerceAtLeast(0))
+        val powerBonus = (defeatCount * 8).coerceIn(8, 32)
+        val powerStat = com.pkwalker.shared.catalog.ItemCatalog.powerItemStatKey(companion.heldItemName.orEmpty())
+
+        var hpEv = companion.evs.hp
+        var atkEv = companion.evs.atk
+        var defEv = companion.evs.def
+        var spAtkEv = companion.evs.spAtk
+        var spDefEv = companion.evs.spDef
+        var speedEv = companion.evs.speed
+
+        fun addEvToStat(stat: String, amount: Int) {
+            val total = hpEv + atkEv + defEv + spAtkEv + spDefEv + speedEv
+            val remTotal = (510 - total).coerceAtLeast(0)
+            if (remTotal <= 0 || amount <= 0) return
+            when (stat) {
+                "hp" -> hpEv += amount.coerceAtMost(252 - hpEv).coerceAtMost(remTotal)
+                "atk" -> atkEv += amount.coerceAtMost(252 - atkEv).coerceAtMost(remTotal)
+                "def" -> defEv += amount.coerceAtMost(252 - defEv).coerceAtMost(remTotal)
+                "spAtk" -> spAtkEv += amount.coerceAtMost(252 - spAtkEv).coerceAtMost(remTotal)
+                "spDef" -> spDefEv += amount.coerceAtMost(252 - spDefEv).coerceAtMost(remTotal)
+                "speed" -> speedEv += amount.coerceAtMost(252 - speedEv).coerceAtMost(remTotal)
+            }
+        }
+
+        if (powerStat != null) {
+            addEvToStat(powerStat, powerBonus)
+        }
+        addEvToStat("speed", evGain)
+        addEvToStat("atk", evGain)
 
         return companion.copy(
             level = computedLevel,
             experience = totalExp,
             evs = companion.evs.copy(
-                atk = companion.evs.atk + addAtk,
-                speed = companion.evs.speed + addSpeed
+                hp = hpEv,
+                atk = atkEv,
+                def = defEv,
+                spAtk = spAtkEv,
+                spDef = spDefEv,
+                speed = speedEv
             )
         )
     }

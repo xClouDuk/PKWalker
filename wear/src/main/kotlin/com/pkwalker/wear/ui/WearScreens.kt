@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,18 +27,21 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -63,8 +67,10 @@ import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.engine.DowsingState
+import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarBattleAction
+import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.StrollSession
@@ -109,6 +115,17 @@ fun StrollHomeScreen(
     val course = remember(session.courseId) { CourseCatalog.findById(session.courseId) }
     val animFrame = rememberLiveAnimFrame(enabled = !isAmbient)
     val spriteRevision by PixelSpriteRenderer.spriteRevisionFlow.collectAsState()
+    var nowTickMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(isAmbient) {
+        while (true) {
+            nowTickMs = System.currentTimeMillis()
+            delay(30_000L)
+        }
+    }
+    val giftReady = remember(session.activePokemon?.id, session.lastGiftOrBoredEpochMs, nowTickMs) {
+        PkWalkerEngine.isGiftCheckReady(session, nowTickMs)
+    }
+    val maxCap = PkWalkerEngine.maxVisitorsFor(session)
 
     val infiniteTransition = rememberInfiniteTransition(label = "partner_bounce")
     val bouncePhase by infiniteTransition.animateFloat(
@@ -147,7 +164,7 @@ fun StrollHomeScreen(
             outputSizePx = 128,
             ambientMode = isAmbient,
             animationFrame = animFrame,
-            showMoodBadge = true
+            showMoodBadge = false
         )
     }
 
@@ -227,14 +244,36 @@ fun StrollHomeScreen(
                 ) {
                     val bounceY = if (isAmbient) 0 else -(abs(bouncePhase) * 6f).roundToInt()
                     val swayX = if (isAmbient) 0 else (swayPhase * 4f).roundToInt()
-                    Image(
-                        bitmap = spriteBitmap.asImageBitmap(),
-                        contentDescription = session.activePokemon?.nickname ?: "PKWalker",
-                        filterQuality = FilterQuality.None,
-                        modifier = Modifier
-                            .size(spriteSize)
-                            .offset { IntOffset(swayX, bounceY) }
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Image(
+                            bitmap = spriteBitmap.asImageBitmap(),
+                            contentDescription = session.activePokemon?.nickname ?: "PKWalker",
+                            filterQuality = FilterQuality.None,
+                            modifier = Modifier
+                                .size(spriteSize)
+                                .offset { IntOffset(swayX, bounceY) }
+                        )
+                        if (giftReady && !isAmbient && session.activePokemon != null) {
+                            val heartColor = if (session.theme == DisplayTheme.LCD_MONOCHROME) {
+                                Color(0xFF0F380F)
+                            } else {
+                                Color(0xFFE53935)
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 8.dp, y = (-2).dp)
+                                    .size(16.dp)
+                                    .background(Color.White.copy(alpha = 0.9f), CircleShape)
+                            ) {
+                                WearHeartIcon(
+                                    color = heartColor,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                            }
+                        }
+                    }
                     val partnerLabel = session.activePokemon?.let {
                         val shiny = if (it.isShiny) "★" else ""
                         "${it.nickname}$shiny Lv.${it.level}"
@@ -280,12 +319,12 @@ fun StrollHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        WalkerActionButton("Bag ${session.caughtVisitors.size}/3", palette.surface, palette.primaryText, row2BtnWidth, btnHeight, onOpenBag)
+                        WalkerActionButton("Bag ${session.caughtVisitors.size}/$maxCap", palette.surface, palette.primaryText, row2BtnWidth, btnHeight, onOpenBag)
                         WalkerActionButton("Config ⚙", palette.surface, palette.primaryText, row2BtnWidth, btnHeight, onOpenSettings)
                     }
                 } else {
                     Text(
-                        text = "${session.caughtVisitors.size}/3 visitors • ${session.foundItems.size}/3 items",
+                        text = "${session.caughtVisitors.size}/$maxCap visitors • ${session.foundItems.size}/$maxCap items",
                         color = palette.secondaryText,
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Monospace,
@@ -875,5 +914,110 @@ fun WearSettingsScreen(
                 Text("Back", fontSize = 11.sp)
             }
         }
+    }
+}
+
+@Composable
+fun WatchGiftRevealOverlay(
+    session: StrollSession,
+    gift: WakeGiftResult,
+    onDismiss: () -> Unit
+) {
+    val palette = PkWalkerPalettes.forTheme(session.theme, isAmbient = false)
+    val context = LocalContext.current
+    val partner = session.activePokemon
+    val spriteBitmap = remember(partner?.speciesId, partner?.isShiny, session.theme) {
+        PixelSpriteRenderer.renderPokemonBitmap(
+            context = context,
+            pokemon = partner,
+            theme = session.theme,
+            outputSizePx = 96,
+            ambientMode = false,
+            animationFrame = 1,
+            showMoodBadge = false
+        )
+    }
+    val headline = when (gift) {
+        is WakeGiftResult.ItemGift -> "Gift Received!"
+        is WakeGiftResult.WattsGift -> "Watts Shared!"
+        else -> "Partner Update"
+    }
+    val detail = when (gift) {
+        is WakeGiftResult.ItemGift -> gift.item.name
+        is WakeGiftResult.WattsGift -> "+${gift.wattsAwarded} W"
+        else -> ""
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.background.copy(alpha = 0.96f))
+            .padding(18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                WearHeartIcon(
+                    color = Color(0xFFE53935),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = headline,
+                    color = palette.primaryText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Image(
+                bitmap = spriteBitmap.asImageBitmap(),
+                contentDescription = partner?.nickname ?: "Partner",
+                filterQuality = FilterQuality.None,
+                modifier = Modifier.size(50.dp)
+            )
+            Text(
+                text = "${partner?.nickname ?: "Partner"} gave you:",
+                color = palette.secondaryText,
+                fontSize = 10.sp
+            )
+            Text(
+                text = detail,
+                color = palette.accent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center
+            )
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.height(30.dp)
+            ) {
+                Text("Collect!", fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WearHeartIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.50f, h * 0.88f)
+            cubicTo(w * 0.08f, h * 0.58f, w * 0.02f, h * 0.28f, w * 0.25f, h * 0.16f)
+            cubicTo(w * 0.38f, h * 0.09f, w * 0.48f, h * 0.18f, w * 0.50f, h * 0.28f)
+            cubicTo(w * 0.52f, h * 0.18f, w * 0.62f, h * 0.09f, w * 0.75f, h * 0.16f)
+            cubicTo(w * 0.98f, h * 0.28f, w * 0.92f, h * 0.58f, w * 0.50f, h * 0.88f)
+            close()
+        }
+        drawPath(path = path, color = color)
     }
 }

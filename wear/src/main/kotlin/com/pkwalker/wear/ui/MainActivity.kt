@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,6 +23,7 @@ import com.pkwalker.shared.engine.DowsingState
 import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
 import com.pkwalker.shared.engine.RadarStartResult
+import com.pkwalker.shared.engine.WakeGiftResult
 import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.StrollSession
 import com.pkwalker.wear.BuildConfig
@@ -99,6 +101,7 @@ class MainActivity : ComponentActivity() {
             var radarError by remember { mutableStateOf<String?>(null) }
             var dowsingState by remember { mutableStateOf<DowsingState?>(null) }
             var dowsingError by remember { mutableStateOf<String?>(null) }
+            var giftReveal by remember { mutableStateOf<WakeGiftResult?>(null) }
 
             LaunchedEffect(Unit) {
                 syncClient.pushVersionInfoToPhone(WatchApkInstaller.collectVersionInfo(applicationContext))
@@ -157,6 +160,9 @@ class MainActivity : ComponentActivity() {
                         onCheckPartner = {
                             scope.launch {
                                 val gift = repository.checkWakeGift()
+                                if (gift is WakeGiftResult.ItemGift || gift is WakeGiftResult.WattsGift) {
+                                    giftReveal = gift
+                                }
                                 syncClient.pushSessionToPhone(gift.session)
                                 syncClient.pushAchievementsToPhone(repository.currentAchievementPayload())
                             }
@@ -275,6 +281,14 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onBack = { route = WearRoute.HOME }
+                    )
+                }
+                val activeGift = giftReveal
+                if (!isAmbient && activeGift != null && route == WearRoute.HOME) {
+                    WatchGiftRevealOverlay(
+                        session = session,
+                        gift = activeGift,
+                        onDismiss = { giftReveal = null }
                     )
                 }
             }

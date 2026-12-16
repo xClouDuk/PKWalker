@@ -63,7 +63,8 @@ object AchievementEngine {
                             achievementId = id,
                             currentProgress = max(a.currentProgress, b.currentProgress),
                             unlockedAtEpochMs = earliestUnlock,
-                            syncedToPlayGames = a.syncedToPlayGames || b.syncedToPlayGames
+                            syncedToPlayGames = a.syncedToPlayGames || b.syncedToPlayGames,
+                            rewardClaimed = a.rewardClaimed || b.rewardClaimed
                         )
                     }
                 }
@@ -116,4 +117,24 @@ object AchievementEngine {
             .filter { unlockAllCourses || lifetimeWatts >= it.minWattsToUnlock }
             .map { it.id }
             .toSet()
+
+    /**
+     * Computes unclaimed Watt rewards for unlocked achievements that haven't been
+     * paid out yet (used for both one-time retroactive v1.5.0 grants and live unlocks).
+     */
+    fun calculateUnclaimedRewards(
+        records: Map<String, AchievementProgressRecord>,
+        alreadyClaimedIds: Set<String>
+    ): Pair<Int, Set<String>> {
+        var totalWatts = 0
+        val newlyClaimed = mutableSetOf<String>()
+        AchievementCatalog.allAchievements.forEach { def ->
+            val rec = records[def.id]
+            if (rec != null && rec.isUnlocked && !rec.rewardClaimed && def.id !in alreadyClaimedIds) {
+                totalWatts += def.rarity.wattReward
+                newlyClaimed += def.id
+            }
+        }
+        return totalWatts to newlyClaimed
+    }
 }

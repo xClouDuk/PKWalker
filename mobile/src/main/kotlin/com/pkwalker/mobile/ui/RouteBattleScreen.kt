@@ -83,7 +83,8 @@ fun RouteBattleScreen(
     onOpenHandheldEncounter: () -> Unit,
     onOpenHandheldWalker: () -> Unit,
     onGoToBox: () -> Unit,
-    onOpenCourseDrawer: () -> Unit
+    onOpenCourseDrawer: () -> Unit,
+    onSpeciesSeen: (Int, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -94,11 +95,14 @@ fun RouteBattleScreen(
         val byId = state.pcBox.associateBy { it.id }
         state.battleTeamIds.mapNotNull { byId[it] }.take(3)
     }
-    val visitorBagFull = state.watchSession.caughtVisitors.size >= PkWalkerEngine.MAX_CAUGHT_VISITORS
+    val maxVisitors = PkWalkerEngine.maxVisitorsFor(state.watchSession)
+    val visitorBagFull = state.watchSession.caughtVisitors.size >= maxVisitors
+    val hasActivePartner = state.watchSession.activePokemon != null
 
     var activeBattle by remember { mutableStateOf<RouteBattleState?>(null) }
     var commandMenu by remember { mutableStateOf(BattleCommandMenu.ROOT) }
     var outcomeCommitted by remember { mutableStateOf(false) }
+    val reportedEnemyIds = remember { mutableSetOf<String>() }
 
     val battle = activeBattle
     if (battle == null) {
@@ -237,9 +241,10 @@ fun RouteBattleScreen(
                                     trainerOtName = state.trainerOtName,
                                     trainerTid = state.trainerTid,
                                     trainerSid = state.trainerSid,
-                                    canReceiveVisitor = !visitorBagFull
+                                    canReceiveVisitor = hasActivePartner && !visitorBagFull
                                 )
                                 outcomeCommitted = false
+                                reportedEnemyIds.clear()
                                 commandMenu = BattleCommandMenu.ROOT
                                 activeBattle = next
                             },
@@ -263,7 +268,24 @@ fun RouteBattleScreen(
                             text = "Entry Terms: Costs 15W per battle. Victory grants full 100% XP, +3–8W return, and a chance for your active companion to trigger a Handheld Walker route encounter (with a 1% shiny chance).",
                             style = MaterialTheme.typography.bodySmall
                         )
-                        if (visitorBagFull) {
+                        if (!hasActivePartner) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "No companion is currently strolling in your Walker. You can battle for XP & Watts, but bonus route visitor encounters require an active strolling partner.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    OutlinedButton(onClick = onGoToBox) {
+                                        Text("Pick Strolling Partner in Box")
+                                    }
+                                }
+                            }
+                        } else if (visitorBagFull) {
                             Surface(
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 shape = RoundedCornerShape(10.dp),
@@ -271,7 +293,7 @@ fun RouteBattleScreen(
                             ) {
                                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "Notice: Walker visitor slots are full (3/3). You cannot receive a visitor reward from battling until you return from stroll first.",
+                                        text = "Notice: Walker visitor slots are full (${state.watchSession.caughtVisitors.size}/$maxVisitors). You cannot receive a visitor reward from battling until you return from stroll first.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         fontWeight = FontWeight.Medium
@@ -294,9 +316,10 @@ fun RouteBattleScreen(
                                             trainerOtName = state.trainerOtName,
                                             trainerTid = state.trainerTid,
                                             trainerSid = state.trainerSid,
-                                            canReceiveVisitor = !visitorBagFull
+                                            canReceiveVisitor = hasActivePartner && !visitorBagFull
                                         )
                                         outcomeCommitted = false
+                                        reportedEnemyIds.clear()
                                         commandMenu = BattleCommandMenu.ROOT
                                         activeBattle = next
                                     }
@@ -317,7 +340,7 @@ fun RouteBattleScreen(
             }
 
             if (state.pendingRouteEncounter != null) {
-                val partnerName = state.watchSession.activePokemon?.nickname ?: "Your companion"
+                val activePartner = state.watchSession.activePokemon
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -325,16 +348,30 @@ fun RouteBattleScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Oh! $partnerName has found someone?",
+                                text = if (activePartner != null) {
+                                    "Oh! ${activePartner.nickname} has found someone?"
+                                } else {
+                                    "A wild route visitor is waiting!"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "A wild route visitor appeared near your Handheld Walker!",
+                                text = if (activePartner != null) {
+                                    "A wild route visitor appeared near your Handheld Walker!"
+                                } else {
+                                    "Send a companion from your Box to your Walker first so they can meet this visitor."
+                                },
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            Button(onClick = onOpenHandheldEncounter) {
-                                Text("Meet Visitor on Handheld Walker")
+                            if (activePartner != null) {
+                                Button(onClick = onOpenHandheldEncounter) {
+                                    Text("Meet Visitor on Handheld Walker")
+                                }
+                            } else {
+                                Button(onClick = onGoToBox) {
+                                    Text("Pick Strolling Partner in Box")
+                                }
                             }
                         }
                     }
@@ -349,6 +386,14 @@ fun RouteBattleScreen(
         if (battle.finished && !outcomeCommitted) {
             outcomeCommitted = true
             onBattleFinished(battle)
+        }
+    }
+
+    // Record each opponent species as Seen as soon as it enters battle
+    LaunchedEffect(battle.activeEnemy.pokemon.id) {
+        val enemyMon = battle.activeEnemy.pokemon
+        if (reportedEnemyIds.add(enemyMon.id)) {
+            onSpeciesSeen(enemyMon.speciesId, "${course.name} (Battle)")
         }
     }
 

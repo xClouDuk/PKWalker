@@ -15,12 +15,12 @@ enum class AchievementCategory(val label: String) {
 }
 
 @Serializable
-enum class AchievementRarity(val label: String) {
-    COMMON("Common"),
-    UNCOMMON("Uncommon"),
-    RARE("Rare"),
-    EPIC("Epic"),
-    LEGENDARY("Legendary")
+enum class AchievementRarity(val label: String, val wattReward: Int) {
+    COMMON("Common", 25),
+    UNCOMMON("Uncommon", 50),
+    RARE("Rare", 100),
+    EPIC("Epic", 200),
+    LEGENDARY("Legendary", 500)
 }
 
 @Serializable
@@ -39,7 +39,8 @@ data class AchievementProgressRecord(
     val achievementId: String,
     val currentProgress: Long = 0L,
     val unlockedAtEpochMs: Long? = null,
-    val syncedToPlayGames: Boolean = false
+    val syncedToPlayGames: Boolean = false,
+    val rewardClaimed: Boolean = false
 ) {
     val isUnlocked: Boolean
         get() = unlockedAtEpochMs != null

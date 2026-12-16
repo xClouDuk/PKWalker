@@ -23,16 +23,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -125,8 +127,8 @@ import java.util.Locale
 private enum class MobileTab(val label: String, val icon: ImageVector, val showInBottomBar: Boolean = true) {
     WALKER("Walker", Icons.AutoMirrored.Filled.DirectionsWalk),
     BOX("Box", Icons.Filled.Inventory2),
-    BATTLES("Battles", Icons.Filled.SportsEsports),
-    PARK("PKPark", Icons.Filled.Park),
+    PLAY("Play", Icons.Filled.SportsEsports),
+    PLAZA("Plaza", Icons.Filled.Storefront),
     TRANSFERS("Transfers", Icons.Filled.SwapHoriz),
     PKDEX("PKDex", Icons.Filled.MenuBook, showInBottomBar = false),
     AWARDS("Awards", Icons.Filled.EmojiEvents, showInBottomBar = false),
@@ -136,6 +138,16 @@ private enum class MobileTab(val label: String, val icon: ImageVector, val showI
 private enum class WalkerSubMode(val label: String) {
     OVERVIEW("Overview"),
     HANDHELD("Handheld Walker")
+}
+
+private enum class PlaySubMode(val label: String) {
+    BATTLES("Route Battles"),
+    GAME_CORNER("PKGameCorner")
+}
+
+private enum class PlazaSubMode(val label: String) {
+    SHOP("PKShop"),
+    PARK("PKPark")
 }
 
 class MainActivity : ComponentActivity() {
@@ -330,9 +342,14 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             var activeTab by remember { mutableStateOf(MobileTab.WALKER) }
             var walkerSubMode by remember { mutableStateOf(WalkerSubMode.OVERVIEW) }
+            var playSubMode by remember { mutableStateOf(PlaySubMode.BATTLES) }
+            var plazaSubMode by remember { mutableStateOf(PlazaSubMode.SHOP) }
+            var awardsInitialTab by remember { mutableStateOf(AwardsSubTab.EMBLEMS) }
             var returnToHandheldAfterBoxSend by remember { mutableStateOf(false) }
             var radarBattle by remember { mutableStateOf<PokeRadarBattleState?>(null) }
             var dowsingState by remember { mutableStateOf<DowsingState?>(null) }
+            var latestGiftReveal by remember { mutableStateOf<WakeGiftResult?>(null) }
+            var retroactiveGrantDialog by remember { mutableStateOf<Triple<Int, Int, Boolean>?>(null) }
             var connectedWatches by remember { mutableStateOf<List<String>>(emptyList()) }
             var remoteEntries by remember { mutableStateOf<List<RemoteEntryInfo>>(emptyList()) }
             var ftpBusy by remember { mutableStateOf(false) }
@@ -478,6 +495,11 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(Unit) {
+                val (retroWatts, retroCount, wasRecovery) = repository.runStartupAchievementMigration()
+                if (retroWatts > 0) {
+                    retroactiveGrantDialog = Triple(retroWatts, retroCount, wasRecovery)
+                    syncClient.pushPhoneSessionToWatch(repository.current().watchSession, urgent = true)
+                }
                 val diskCount = withContext(Dispatchers.IO) {
                     ParkSpriteRenderer.countCustomSprites(applicationContext)
                 }
@@ -759,7 +781,26 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         topBar = {
                             TopAppBar(
-                                title = { Text("PKWalker Companion") },
+                                title = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("PKWalker")
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "${state.watchSession.watts}W",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                },
                                 actions = {
                                     IconButton(onClick = { activeTab = MobileTab.PKDEX }) {
                                         Icon(
@@ -818,7 +859,9 @@ class MainActivity : ComponentActivity() {
                                 .padding(padding)
                         ) {
                             if (useNavRail) {
-                                NavigationRail {
+                                NavigationRail(
+                                    modifier = Modifier.verticalScroll(rememberScrollState())
+                                ) {
                                     MobileTab.entries.forEach { tab ->
                                         NavigationRailItem(
                                             selected = activeTab == tab,
@@ -831,15 +874,18 @@ class MainActivity : ComponentActivity() {
                             }
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = state.lastStatusBanner,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                    )
+                                val hideBannerForGameCorner = activeTab == MobileTab.PLAY && playSubMode == PlaySubMode.GAME_CORNER
+                                if (!hideBannerForGameCorner) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = state.lastStatusBanner,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
 
                                 val watchMismatchMessage: String? = remember(
@@ -1044,6 +1090,10 @@ class MainActivity : ComponentActivity() {
                                                                 connectedWatches = names
                                                                 if (names.isNotEmpty()) syncClient.requestWatchSync()
                                                             }
+                                                        },
+                                                        onOpenEmblems = {
+                                                            awardsInitialTab = AwardsSubTab.EMBLEMS
+                                                            activeTab = MobileTab.AWARDS
                                                         }
                                                     )
 
@@ -1058,6 +1108,9 @@ class MainActivity : ComponentActivity() {
                                                         onCheckGift = {
                                                             scope.launch {
                                                                 val res = repository.checkPhoneWakeGift()
+                                                                if (res is WakeGiftResult.ItemGift || res is WakeGiftResult.WattsGift) {
+                                                                    latestGiftReveal = res
+                                                                }
                                                                 syncClient.pushPhoneSessionToWatch(res.session)
                                                             }
                                                         },
@@ -1136,9 +1189,18 @@ class MainActivity : ComponentActivity() {
                                                         onOpenPendingRouteEncounter = {
                                                             scope.launch {
                                                                 val curState = repository.current()
-                                                                if (curState.watchSession.caughtVisitors.size >= PkWalkerEngine.MAX_CAUGHT_VISITORS) {
+                                                                if (curState.watchSession.activePokemon == null) {
                                                                     repository.update {
-                                                                        it.copy(lastStatusBanner = "Visitor slots full (3/3)! Return Stroll to Box first to meet this visitor.")
+                                                                        it.copy(lastStatusBanner = "Send a companion from your Box to your Walker before meeting this visitor!")
+                                                                    }
+                                                                    returnToHandheldAfterBoxSend = true
+                                                                    activeTab = MobileTab.BOX
+                                                                    return@launch
+                                                                }
+                                                                val maxVisitors = PkWalkerEngine.maxVisitorsFor(curState.watchSession)
+                                                                if (curState.watchSession.caughtVisitors.size >= maxVisitors) {
+                                                                    repository.update {
+                                                                        it.copy(lastStatusBanner = "Visitor slots full ($maxVisitors/$maxVisitors)! Return Stroll to Box first to meet this visitor.")
                                                                     }
                                                                     return@launch
                                                                 }
@@ -1151,7 +1213,9 @@ class MainActivity : ComponentActivity() {
                                                                     message = "${shinyPrefix}Wild ${wild.speciesName} (Lv.${wild.level}) appeared!"
                                                                 )
                                                             }
-                                                        }
+                                                        },
+                                                        latestGiftReveal = latestGiftReveal,
+                                                        onDismissGiftReveal = { latestGiftReveal = null }
                                                     )
                                                 }
                                             }
@@ -1233,6 +1297,38 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
+                                            onTeachTmHm = { mon, slotIdx, tmItemName ->
+                                                scope.launch {
+                                                    val taught = repository.teachTmHmMove(mon.id, slotIdx, tmItemName)
+                                                    if (taught && repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
+                                            onUseNatureMint = { mon, mintItemName ->
+                                                scope.launch {
+                                                    val used = repository.useNatureMint(mon.id, mintItemName)
+                                                    if (used && repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
+                                            onUseEvVitamin = { mon, vitaminItemName ->
+                                                scope.launch {
+                                                    val used = repository.useEvVitamin(mon.id, vitaminItemName)
+                                                    if (used && repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
+                                            onUseAbilityModifier = { mon, modItemName, chosenAbility ->
+                                                scope.launch {
+                                                    val used = repository.useAbilityModifier(mon.id, modItemName, chosenAbility)
+                                                    if (used && repository.current().watchSession.activePokemon?.id == mon.id) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
                                             onExportPkFile = { mon ->
                                                 pendingExportPokemon = mon
                                                 val ext = mon.originFormat.name.lowercase().takeIf { it.startsWith("pk") } ?: "pk9"
@@ -1253,113 +1349,252 @@ class MainActivity : ComponentActivity() {
                                             }
                                         )
 
-                                        MobileTab.BATTLES -> RouteBattleScreen(
-                                            state = state,
-                                            onDeductWatts = { cost ->
-                                                val ok = repository.deductBattleWatts(cost)
-                                                if (ok) {
-                                                    syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
-                                                }
-                                                ok
-                                            },
-                                            onBattleFinished = { battle: RouteBattleState ->
-                                                val defeatedCount = battle.enemyTeam.count { it.isFainted }
-                                                val updatedTeam = battle.playerTeam.map { slot ->
-                                                    val xp = battle.xpGainedById[slot.pokemon.id] ?: 0L
-                                                    RouteBattleEngine.applyBattleRewardsToCompanion(
-                                                        companion = slot.pokemon,
-                                                        xpGained = xp,
-                                                        defeatCount = defeatedCount
-                                                    )
-                                                }
-                                                val partnerName = state.watchSession.activePokemon?.nickname ?: "Your companion"
-                                                val banner = when {
-                                                    battle.triggeredEncounter != null ->
-                                                        "Oh! $partnerName has found someone? Check the Handheld Walker!"
-                                                    battle.playerWon ->
-                                                        "Route Victory vs ${battle.trainerName}! +${battle.xpGainedById.values.sum()} XP" +
-                                                            if (battle.wattsBonusEarned > 0) " & +${battle.wattsBonusEarned}W" else ""
-                                                    else -> "Defeated by ${battle.trainerName}. Earned +${battle.xpGainedById.values.sum()} XP."
-                                                }
-                                                val updated = repository.commitRouteBattleOutcome(
-                                                    updatedTeam = updatedTeam,
-                                                    wattsReward = battle.wattsBonusEarned,
-                                                    encounteredWild = battle.triggeredEncounter,
-                                                    banner = banner,
-                                                    playerWon = battle.playerWon,
-                                                    wasBoosted = battle.mode == RouteBattleMode.WATT_BOOSTED
-                                                )
-                                                syncClient.pushPhoneSessionToWatch(updated)
-                                            },
-                                            onOpenHandheldEncounter = {
-                                                scope.launch {
-                                                    activeTab = MobileTab.WALKER
-                                                    walkerSubMode = WalkerSubMode.HANDHELD
-                                                    val curState = repository.current()
-                                                    if (curState.watchSession.caughtVisitors.size >= PkWalkerEngine.MAX_CAUGHT_VISITORS) {
-                                                        repository.update {
-                                                            it.copy(lastStatusBanner = "Visitor slots full (3/3)! Return Stroll to Box first to meet this visitor.")
+                                        MobileTab.PLAY -> Column(modifier = Modifier.fillMaxSize()) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                            ) {
+                                                PlaySubMode.entries.forEach { mode ->
+                                                    val selected = playSubMode == mode
+                                                    if (selected) {
+                                                        Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                                                            Text(mode.label, maxLines = 1)
                                                         }
-                                                        return@launch
+                                                    } else {
+                                                        OutlinedButton(
+                                                            onClick = { playSubMode = mode },
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Text(mode.label, maxLines = 1)
+                                                        }
                                                     }
-                                                    val wild = repository.consumePendingRouteEncounter() ?: return@launch
-                                                    dowsingState = null
-                                                    val shinyPrefix = if (wild.isShiny) "★ Sparkling " else ""
-                                                    radarBattle = PokeRadarBattleState(
-                                                        wildPokemon = wild,
-                                                        weatherBoosted = false,
-                                                        message = "${shinyPrefix}Wild ${wild.speciesName} (Lv.${wild.level}) appeared!"
+                                                }
+                                            }
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                when (playSubMode) {
+                                                    PlaySubMode.BATTLES -> RouteBattleScreen(
+                                                        state = state,
+                                                        onDeductWatts = { cost ->
+                                                            val ok = repository.deductBattleWatts(cost)
+                                                            if (ok) {
+                                                                syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                            }
+                                                            ok
+                                                        },
+                                                        onBattleFinished = { battle: RouteBattleState ->
+                                                            val defeatedCount = battle.enemyTeam.count { it.isFainted }
+                                                            val updatedTeam = battle.playerTeam.map { slot ->
+                                                                val xp = battle.xpGainedById[slot.pokemon.id] ?: 0L
+                                                                RouteBattleEngine.applyBattleRewardsToCompanion(
+                                                                    companion = slot.pokemon,
+                                                                    xpGained = xp,
+                                                                    defeatCount = defeatedCount
+                                                                )
+                                                            }
+                                                            val partnerName = state.watchSession.activePokemon?.nickname ?: "Your companion"
+                                                            val banner = when {
+                                                                battle.triggeredEncounter != null ->
+                                                                    "Oh! $partnerName has found someone? Check the Handheld Walker!"
+                                                                battle.playerWon ->
+                                                                    "Route Victory vs ${battle.trainerName}! +${battle.xpGainedById.values.sum()} XP" +
+                                                                        if (battle.wattsBonusEarned > 0) " & +${battle.wattsBonusEarned}W" else ""
+                                                                else -> "Defeated by ${battle.trainerName}. Earned +${battle.xpGainedById.values.sum()} XP."
+                                                            }
+                                                            val updated = repository.commitRouteBattleOutcome(
+                                                                updatedTeam = updatedTeam,
+                                                                wattsReward = battle.wattsBonusEarned,
+                                                                encounteredWild = battle.triggeredEncounter,
+                                                                banner = banner,
+                                                                playerWon = battle.playerWon,
+                                                                wasBoosted = battle.mode == RouteBattleMode.WATT_BOOSTED
+                                                            )
+                                                            syncClient.pushPhoneSessionToWatch(updated)
+                                                        },
+                                                        onOpenHandheldEncounter = {
+                                                            scope.launch {
+                                                                val curState = repository.current()
+                                                                if (curState.watchSession.activePokemon == null) {
+                                                                    repository.update {
+                                                                        it.copy(lastStatusBanner = "Send a companion from your Box to your Walker before meeting this visitor!")
+                                                                    }
+                                                                    returnToHandheldAfterBoxSend = true
+                                                                    activeTab = MobileTab.BOX
+                                                                    return@launch
+                                                                }
+                                                                activeTab = MobileTab.WALKER
+                                                                walkerSubMode = WalkerSubMode.HANDHELD
+                                                                val maxVisitors = PkWalkerEngine.maxVisitorsFor(curState.watchSession)
+                                                                if (curState.watchSession.caughtVisitors.size >= maxVisitors) {
+                                                                    repository.update {
+                                                                        it.copy(lastStatusBanner = "Visitor slots full ($maxVisitors/$maxVisitors)! Return Stroll to Box first to meet this visitor.")
+                                                                    }
+                                                                    return@launch
+                                                                }
+                                                                val wild = repository.consumePendingRouteEncounter() ?: return@launch
+                                                                dowsingState = null
+                                                                val shinyPrefix = if (wild.isShiny) "★ Sparkling " else ""
+                                                                radarBattle = PokeRadarBattleState(
+                                                                    wildPokemon = wild,
+                                                                    weatherBoosted = false,
+                                                                    message = "${shinyPrefix}Wild ${wild.speciesName} (Lv.${wild.level}) appeared!"
+                                                                )
+                                                            }
+                                                        },
+                                                        onOpenHandheldWalker = {
+                                                            activeTab = MobileTab.WALKER
+                                                            walkerSubMode = WalkerSubMode.HANDHELD
+                                                        },
+                                                        onGoToBox = {
+                                                            returnToHandheldAfterBoxSend = false
+                                                            activeTab = MobileTab.BOX
+                                                        },
+                                                        onOpenCourseDrawer = { courseDrawerOpen = true },
+                                                        onSpeciesSeen = { speciesId, routeLabel ->
+                                                            scope.launch {
+                                                                repository.recordSeenSpecies(listOf(speciesId), routeLabel)
+                                                            }
+                                                        }
+                                                    )
+
+                                                    PlaySubMode.GAME_CORNER -> PkGameCornerScreen(
+                                                        state = state,
+                                                        onAnswerAgeCheck = { isAdult ->
+                                                            scope.launch { repository.setGameCornerAgeVerified(isAdult) }
+                                                        },
+                                                        onSaveVoltorbState = { board, nextLevel, nextStreak, wattsDelta, banner ->
+                                                            scope.launch {
+                                                                val updated = repository.saveVoltorbFlipState(
+                                                                    board = board,
+                                                                    nextLevel = nextLevel,
+                                                                    nextStreak = nextStreak,
+                                                                    wattsDelta = wattsDelta,
+                                                                    banner = banner
+                                                                )
+                                                                if (wattsDelta != 0) {
+                                                                    syncClient.pushPhoneSessionToWatch(updated)
+                                                                }
+                                                            }
+                                                        },
+                                                        onApplySlotWatts = { wattsDelta, banner ->
+                                                            val ok = repository.applySlotWattsDelta(wattsDelta, banner)
+                                                            if (ok) {
+                                                                syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                            }
+                                                            ok
+                                                        }
                                                     )
                                                 }
-                                            },
-                                            onOpenHandheldWalker = {
-                                                activeTab = MobileTab.WALKER
-                                                walkerSubMode = WalkerSubMode.HANDHELD
-                                            },
-                                            onGoToBox = {
-                                                returnToHandheldAfterBoxSend = false
-                                                activeTab = MobileTab.BOX
-                                            },
-                                            onOpenCourseDrawer = { courseDrawerOpen = true }
-                                        )
+                                            }
+                                        }
 
-                                        MobileTab.PARK -> PkParkScreen(
-                                            state = state,
-                                            onSelectHabitat = { habId ->
-                                                scope.launch { repository.setParkHabitat(habId) }
-                                            },
-                                            onSendToWatch = { mon ->
-                                                scope.launch {
-                                                    val hasWatch = connectedWatches.isNotEmpty()
-                                                    val banner = if (hasWatch) {
-                                                        "Sent ${mon.nickname} from PKPark to watch & phone walker!"
+                                        MobileTab.PLAZA -> Column(modifier = Modifier.fillMaxSize()) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                            ) {
+                                                PlazaSubMode.entries.forEach { mode ->
+                                                    val selected = plazaSubMode == mode
+                                                    if (selected) {
+                                                        Button(onClick = {}, modifier = Modifier.weight(1f)) {
+                                                            Text(mode.label, maxLines = 1)
+                                                        }
                                                     } else {
-                                                        "${mon.nickname} moved from PKPark into Phone Walker!"
-                                                    }
-                                                    val session = repository.startLocalStroll(mon, banner)
-                                                    repository.recordTransferEvent(listOf(mon))
-                                                    if (hasWatch) {
-                                                        val cmd = SendPokemonCommand(
-                                                            pokemon = mon,
-                                                            courseId = state.selectedCourseId,
-                                                            theme = state.theme,
-                                                            weather = state.weather,
-                                                            unlockAllCourses = state.unlockAllCourses
-                                                        )
-                                                        syncClient.sendPokemonToWatch(cmd)
-                                                        syncClient.pushPhoneSessionToWatch(session)
+                                                        OutlinedButton(
+                                                            onClick = { plazaSubMode = mode },
+                                                            modifier = Modifier.weight(1f)
+                                                        ) {
+                                                            Text(mode.label, maxLines = 1)
+                                                        }
                                                     }
                                                 }
-                                            },
-                                            onRemoveFromPark = { mon ->
-                                                scope.launch { repository.toggleParkResident(mon) }
-                                            },
-                                            onGoToBox = { activeTab = MobileTab.BOX }
-                                        )
+                                            }
+                                            Box(modifier = Modifier.weight(1f)) {
+                                                when (plazaSubMode) {
+                                                    PlazaSubMode.SHOP -> PkShopScreen(
+                                                        state = state,
+                                                        onBuyOffer = { offer ->
+                                                            scope.launch {
+                                                                val bought = repository.purchaseShopItem(offer)
+                                                                if (bought) {
+                                                                    syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                                }
+                                                            }
+                                                        },
+                                                        onBuyAstralBeacon = {
+                                                            scope.launch {
+                                                                val res = repository.purchaseAstralBeaconAndSpawn()
+                                                                syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                                res.onSuccess {
+                                                                    val curState = repository.current()
+                                                                    val wild = repository.consumePendingRouteEncounter() ?: return@onSuccess
+                                                                    dowsingState = null
+                                                                    val shinyPrefix = if (wild.isShiny) "★ Sparkling " else ""
+                                                                    radarBattle = PokeRadarBattleState(
+                                                                        wildPokemon = wild,
+                                                                        weatherBoosted = false,
+                                                                        message = "${shinyPrefix}Astral Beacon summoned ${wild.speciesName} (Lv.${wild.level})!"
+                                                                    )
+                                                                    activeTab = MobileTab.WALKER
+                                                                    walkerSubMode = WalkerSubMode.HANDHELD
+                                                                    if (curState.watchSession.activePokemon == null) {
+                                                                        radarBattle = null
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        onGoToBox = {
+                                                            returnToHandheldAfterBoxSend = false
+                                                            activeTab = MobileTab.BOX
+                                                        }
+                                                    )
+
+                                                    PlazaSubMode.PARK -> PkParkScreen(
+                                                        state = state,
+                                                        onSelectHabitat = { habId ->
+                                                            scope.launch { repository.setParkHabitat(habId) }
+                                                        },
+                                                        onSendToWatch = { mon ->
+                                                            scope.launch {
+                                                                val hasWatch = connectedWatches.isNotEmpty()
+                                                                val banner = if (hasWatch) {
+                                                                    "Sent ${mon.nickname} from PKPark to watch & phone walker!"
+                                                                } else {
+                                                                    "${mon.nickname} moved from PKPark into Phone Walker!"
+                                                                }
+                                                                val session = repository.startLocalStroll(mon, banner)
+                                                                repository.recordTransferEvent(listOf(mon))
+                                                                if (hasWatch) {
+                                                                    val cmd = SendPokemonCommand(
+                                                                        pokemon = mon,
+                                                                        courseId = state.selectedCourseId,
+                                                                        theme = state.theme,
+                                                                        weather = state.weather,
+                                                                        unlockAllCourses = state.unlockAllCourses
+                                                                    )
+                                                                    syncClient.sendPokemonToWatch(cmd)
+                                                                    syncClient.pushPhoneSessionToWatch(session)
+                                                                }
+                                                            }
+                                                        },
+                                                        onRemoveFromPark = { mon ->
+                                                            scope.launch { repository.toggleParkResident(mon) }
+                                                        },
+                                                        onGoToBox = { activeTab = MobileTab.BOX }
+                                                    )
+                                                }
+                                            }
+                                        }
 
                                         MobileTab.PKDEX -> PkDexScreen(state = state)
 
-                                        MobileTab.AWARDS -> AchievementsScreen(state = state)
+                                        MobileTab.AWARDS -> AchievementsScreen(
+                                            state = state,
+                                            initialTab = awardsInitialTab
+                                        )
 
                                         MobileTab.TRANSFERS -> TransfersScreen(
                                             state = state,
@@ -1856,7 +2091,7 @@ class MainActivity : ComponentActivity() {
                             text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = "Welcome to PKWalker v1.3! Enter your Original Trainer (OT) name (max 12 characters). Existing stored companions will be tagged with this OT; future OT changes in Settings apply only to newly caught companions.",
+                                        text = "Welcome to PKWalker! Enter your Original Trainer (OT) name (max 12 characters). Existing stored companions will be tagged with this OT; future OT changes in Settings apply only to newly caught companions.",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                     OutlinedTextField(
@@ -1879,6 +2114,34 @@ class MainActivity : ComponentActivity() {
                                     }
                                 ) {
                                     Text("Confirm OT")
+                                }
+                            }
+                        )
+                    }
+
+                    val retroGrant = retroactiveGrantDialog
+                    if (retroGrant != null) {
+                        val (grantW, grantCount, wasRecovery) = retroGrant
+                        AlertDialog(
+                            onDismissRequest = { retroactiveGrantDialog = null },
+                            title = {
+                                Text(
+                                    if (wasRecovery) "Achievement Watts Restored!" else "Achievement Rewards Unlocked!"
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = if (wasRecovery) {
+                                        "Fixed a watch-sync bug from v1.5.0 that could revert Achievement Watts. Restored +${grantW}W for $grantCount achievement(s) and locked them against future sync resets!"
+                                    } else {
+                                        "Achievements award Watts based on rarity. You have been retroactively credited +${grantW}W for $grantCount previously unlocked achievement(s)!"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            },
+                            confirmButton = {
+                                Button(onClick = { retroactiveGrantDialog = null }) {
+                                    Text("Collect +${grantW}W!")
                                 }
                             }
                         )
