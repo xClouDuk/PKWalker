@@ -36,19 +36,28 @@ data class VoltorbFlipBoardState(
     val cardsFlipped: Int = 0,
     val status: VoltorbFlipStatus = VoltorbFlipStatus.PLAYING,
     val consecutiveHighWins: Int = 0,
-    val lastEventText: String = "Flip cards to collect W! Avoid Voltorb!"
+    val lastEventText: String = "Flip cards to collect W! Avoid Voltorb!",
+    val currentPoints: Int = 0
 )
 
 /**
  * Authentic HGSS Voltorb Flip engine with cryptographically secure board generation
  * (`SecureRandom`) to prevent predictable RNG manipulation while remaining compatible
  * with classic probability analysis.
+ *
+ * Points follow authentic x1/x2/x3 multiplication on safe cards, converting to Watts
+ * at `10 points = 1 W` (floored) so casual early flips cannot print hundreds of W for free,
+ * while skilled Lv.5–Lv.8 clears remain genuinely rewarding.
  */
 object VoltorbFlipEngine {
 
     const val GRID_SIZE = 5
     const val TILE_COUNT = 25
     const val MAX_LEVEL = 8
+    const val POINTS_PER_WATT = 10
+
+    fun pointsToWatts(points: Int): Int =
+        if (points <= 0) 0 else points / POINTS_PER_WATT
 
     private data class LevelBoardConfig(
         val x2Count: Int,
@@ -154,7 +163,8 @@ object VoltorbFlipEngine {
             cardsFlipped = 0,
             status = VoltorbFlipStatus.PLAYING,
             consecutiveHighWins = consecutiveHighWins,
-            lastEventText = "Lv.$safeLevel: Flip cards to collect W!"
+            lastEventText = "Lv.$safeLevel: Flip cards to collect W! (10 pts = 1W)",
+            currentPoints = 0
         )
     }
 
@@ -191,13 +201,16 @@ object VoltorbFlipEngine {
             return board.copy(
                 tiles = revealedAll,
                 currentWatts = 0,
+                currentPoints = 0,
                 status = VoltorbFlipStatus.LOST,
                 consecutiveHighWins = 0,
-                lastEventText = "Oh no! You hit a Voltorb! Lost current W!"
+                lastEventText = "BOOM! Hit a Voltorb! Lost current pts & W!"
             )
         }
 
-        val nextWatts = if (board.currentWatts == 0) target.value else board.currentWatts * target.value
+        val prevPoints = if (board.currentPoints > 0) board.currentPoints else board.currentWatts
+        val nextPoints = if (prevPoints == 0) target.value else prevPoints * target.value
+        val nextWatts = pointsToWatts(nextPoints)
         val nextFlipped = board.cardsFlipped + 1
         val updatedTiles = board.tiles.mapIndexed { idx, tile ->
             if (idx == index) tile.copy(revealed = true) else tile
@@ -210,21 +223,23 @@ object VoltorbFlipEngine {
             return board.copy(
                 tiles = revealedAll,
                 currentWatts = nextWatts,
+                currentPoints = nextPoints,
                 cardsFlipped = nextFlipped,
                 status = VoltorbFlipStatus.WON,
                 consecutiveHighWins = nextStreak,
-                lastEventText = "Game Clear! Found every x2 & x3 card! +${nextWatts}W!"
+                lastEventText = "Game Clear! $nextPoints pts -> +${nextWatts}W!"
             )
         }
 
         val hitMsg = when (target.value) {
-            3 -> "x3! Multiplied total to ${nextWatts}W!"
-            2 -> "x2! Multiplied total to ${nextWatts}W!"
-            else -> "Found 1! Total stays ${nextWatts}W."
+            3 -> "x3! $nextPoints pts (${nextWatts}W)"
+            2 -> "x2! $nextPoints pts (${nextWatts}W)"
+            else -> "Found 1! $nextPoints pts (${nextWatts}W)"
         }
         return board.copy(
             tiles = updatedTiles,
             currentWatts = nextWatts,
+            currentPoints = nextPoints,
             cardsFlipped = nextFlipped,
             lastEventText = hitMsg
         )
@@ -257,12 +272,15 @@ object VoltorbFlipEngine {
      */
     fun quitBoard(board: VoltorbFlipBoardState): Pair<VoltorbFlipBoardState, Int> {
         if (board.status != VoltorbFlipStatus.PLAYING) return board to 0
-        val banked = board.currentWatts
+        val currentPts = if (board.currentPoints > 0) board.currentPoints else board.currentWatts
+        val banked = pointsToWatts(currentPts)
         val revealedAll = board.tiles.map { it.copy(revealed = true) }
         val nextBoard = board.copy(
             tiles = revealedAll,
+            currentWatts = banked,
+            consecutiveHighWins = 0,
             status = VoltorbFlipStatus.QUIT,
-            lastEventText = if (banked > 0) "Cashed out +${banked}W!" else "Quit round (0W)."
+            lastEventText = if (banked > 0) "Cashed out +${banked}W! Resetting to Lv.1." else "Quit round (0W). Resetting to Lv.1."
         )
         return nextBoard to banked
     }
@@ -278,13 +296,14 @@ object VoltorbFlipEngine {
                 (board.level + 1).coerceAtMost(MAX_LEVEL)
             }
         }
-        VoltorbFlipStatus.LOST, VoltorbFlipStatus.QUIT -> {
+        VoltorbFlipStatus.LOST -> {
             if (board.cardsFlipped < board.level) {
                 board.cardsFlipped.coerceAtLeast(1)
             } else {
                 board.level
             }
         }
+        VoltorbFlipStatus.QUIT -> 1
         VoltorbFlipStatus.PLAYING -> board.level
     }
 }

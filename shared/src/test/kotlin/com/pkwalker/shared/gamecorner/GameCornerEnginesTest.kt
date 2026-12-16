@@ -19,12 +19,14 @@ class GameCornerEnginesTest {
         }
 
         val deterministicBoard = VoltorbFlipBoardState(
-            level = 1,
+            level = 5,
+            consecutiveHighWins = 3,
             tiles = List(25) { idx ->
                 when (idx) {
                     0 -> VoltorbFlipTile(2)
                     1 -> VoltorbFlipTile(3)
                     2 -> VoltorbFlipTile(0)
+                    3 -> VoltorbFlipTile(3)
                     else -> VoltorbFlipTile(1)
                 }
             }
@@ -35,22 +37,45 @@ class GameCornerEnginesTest {
         val unmarked = VoltorbFlipEngine.toggleMemo(marked, 2, VoltorbMemoMark.VOLTORB)
         assertFalse(unmarked.tiles[2].memoVoltorb)
 
+        // 1st card (x2): 2 pts -> 0W (10 pts = 1W)
         val afterFirst = VoltorbFlipEngine.flipTile(unmarked, 0)
-        assertEquals(2, afterFirst.currentWatts)
+        assertEquals(2, afterFirst.currentPoints)
+        assertEquals(0, afterFirst.currentWatts)
         assertEquals(VoltorbFlipStatus.PLAYING, afterFirst.status)
 
+        // 2nd card (x3): 6 pts -> 0W
         val afterSecond = VoltorbFlipEngine.flipTile(afterFirst, 1)
-        assertEquals(6, afterSecond.currentWatts)
-        assertEquals(VoltorbFlipStatus.WON, afterSecond.status)
-        assertEquals(2, VoltorbFlipEngine.nextLevelAfterRound(afterSecond))
+        assertEquals(6, afterSecond.currentPoints)
+        assertEquals(0, afterSecond.currentWatts)
 
-        val hitBomb = VoltorbFlipEngine.flipTile(afterFirst, 2)
+        // 3rd card (x3): 18 pts -> 1W & clears all multipliers
+        val afterThird = VoltorbFlipEngine.flipTile(afterSecond, 3)
+        assertEquals(18, afterThird.currentPoints)
+        assertEquals(1, afterThird.currentWatts)
+        assertEquals(VoltorbFlipStatus.WON, afterThird.status)
+        assertEquals(6, VoltorbFlipEngine.nextLevelAfterRound(afterThird))
+
+        // Hitting Voltorb zeroes both points and W
+        val hitBomb = VoltorbFlipEngine.flipTile(afterSecond, 2)
+        assertEquals(0, hitBomb.currentPoints)
         assertEquals(0, hitBomb.currentWatts)
         assertEquals(VoltorbFlipStatus.LOST, hitBomb.status)
+        assertEquals(2, VoltorbFlipEngine.nextLevelAfterRound(hitBomb))
 
-        val (quitBoard, banked) = VoltorbFlipEngine.quitBoard(afterFirst)
-        assertEquals(2, banked)
+        // Cashing out ALWAYS resets next level to 1 and streak to 0, even on Lv.5 with 6+ cards flipped
+        val midBoard = VoltorbFlipBoardState(
+            level = 5,
+            currentPoints = 480,
+            currentWatts = 48,
+            cardsFlipped = 7,
+            consecutiveHighWins = 4,
+            tiles = deterministicBoard.tiles
+        )
+        val (quitBoard, banked) = VoltorbFlipEngine.quitBoard(midBoard)
+        assertEquals(48, banked)
+        assertEquals(0, quitBoard.consecutiveHighWins)
         assertEquals(VoltorbFlipStatus.QUIT, quitBoard.status)
+        assertEquals(1, VoltorbFlipEngine.nextLevelAfterRound(quitBoard))
     }
 
     @Test

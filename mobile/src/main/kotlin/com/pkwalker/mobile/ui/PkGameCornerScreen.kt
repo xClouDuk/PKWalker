@@ -1,5 +1,10 @@
 package com.pkwalker.mobile.ui
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -220,6 +225,24 @@ private fun VoltorbFlipGameView(
     var memoOpen by remember { mutableStateOf(false) }
     var activeMemoMark by remember { mutableStateOf(VoltorbMemoMark.VOLTORB) }
 
+    val currentPointsDisplay = remember(board.currentPoints, board.currentWatts) {
+        if (board.currentPoints > 0) board.currentPoints else board.currentWatts
+    }
+    val pendingNextLevel = remember(board.status, board.level, board.cardsFlipped, board.consecutiveHighWins, state.voltorbFlipLevel) {
+        if (board.status == VoltorbFlipStatus.PLAYING) {
+            state.voltorbFlipLevel
+        } else {
+            VoltorbFlipEngine.nextLevelAfterRound(board)
+        }
+    }
+    val pendingNextStreak = remember(board.status, board.consecutiveHighWins, state.voltorbFlipConsecutiveHighWins) {
+        when (board.status) {
+            VoltorbFlipStatus.PLAYING -> state.voltorbFlipConsecutiveHighWins
+            VoltorbFlipStatus.WON -> board.consecutiveHighWins
+            VoltorbFlipStatus.LOST, VoltorbFlipStatus.QUIT -> 0
+        }
+    }
+
     LaunchedEffect(state.activeVoltorbBoard == null) {
         if (state.activeVoltorbBoard == null) {
             onSaveVoltorbState(board, state.voltorbFlipLevel, state.voltorbFlipConsecutiveHighWins, 0, null)
@@ -347,11 +370,11 @@ private fun VoltorbFlipGameView(
         val otDisplay = state.trainerOtName.ifBlank { "Player" }
         VoltorbCounterPanel(
             label = "${otDisplay}'s Collected W",
-            value = state.watchSession.watts
+            valueText = state.watchSession.watts.coerceIn(0, 99999).toString().padStart(5, '0')
         )
         VoltorbCounterPanel(
-            label = "W Collected in Current Game",
-            value = board.currentWatts
+            label = "Current Pot (${currentPointsDisplay} pts • 10 pts = 1W)",
+            valueText = "${board.currentWatts}W"
         )
 
         // 5x5 Board + Row/Col Summary Headers + Memo/Quit Column
@@ -408,6 +431,7 @@ private fun VoltorbFlipGameView(
                                                 )
                                             }
                                             VoltorbFlipStatus.WON -> {
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 val nextLvl = VoltorbFlipEngine.nextLevelAfterRound(next)
                                                 val payout = next.currentWatts
                                                 onSaveVoltorbState(
@@ -419,6 +443,7 @@ private fun VoltorbFlipGameView(
                                                 )
                                             }
                                             VoltorbFlipStatus.LOST -> {
+                                                triggerExplosionHaptic(context, haptics)
                                                 val nextLvl = VoltorbFlipEngine.nextLevelAfterRound(next)
                                                 onSaveVoltorbState(
                                                     next,
@@ -511,27 +536,48 @@ private fun VoltorbFlipGameView(
                                     selected = activeMemoMark == VoltorbMemoMark.VOLTORB,
                                     onClick = { activeMemoMark = VoltorbMemoMark.VOLTORB }
                                 ) {
-                                    Image(
-                                        bitmap = voltorbSprite.asImageBitmap(),
-                                        contentDescription = "Mark Voltorb",
-                                        filterQuality = FilterQuality.None,
-                                        modifier = Modifier.size(16.dp)
+                                    VoltorbMemoCoin(
+                                        mark = VoltorbMemoMark.VOLTORB,
+                                        voltorbBitmap = voltorbSprite,
+                                        large = false,
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                                 MemoStampButton(
                                     selected = activeMemoMark == VoltorbMemoMark.ONE,
                                     onClick = { activeMemoMark = VoltorbMemoMark.ONE }
-                                ) { Text("1", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp) }
+                                ) {
+                                    VoltorbMemoCoin(
+                                        mark = VoltorbMemoMark.ONE,
+                                        voltorbBitmap = voltorbSprite,
+                                        large = false,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 MemoStampButton(
                                     selected = activeMemoMark == VoltorbMemoMark.TWO,
                                     onClick = { activeMemoMark = VoltorbMemoMark.TWO }
-                                ) { Text("2", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp) }
+                                ) {
+                                    VoltorbMemoCoin(
+                                        mark = VoltorbMemoMark.TWO,
+                                        voltorbBitmap = voltorbSprite,
+                                        large = false,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                                 MemoStampButton(
                                     selected = activeMemoMark == VoltorbMemoMark.THREE,
                                     onClick = { activeMemoMark = VoltorbMemoMark.THREE }
-                                ) { Text("3", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp) }
+                                ) {
+                                    VoltorbMemoCoin(
+                                        mark = VoltorbMemoMark.THREE,
+                                        voltorbBitmap = voltorbSprite,
+                                        large = false,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -541,9 +587,9 @@ private fun VoltorbFlipGameView(
 
                 VoltorbTactileButton(
                     text = if (board.status == VoltorbFlipStatus.PLAYING) {
-                        if (board.currentWatts > 0) "Cash Out\n+${board.currentWatts}W" else "Quit"
+                        if (board.currentWatts > 0) "Cash Out\n+${board.currentWatts}W" else "Quit\n(Lv.1)"
                     } else {
-                        "New Game"
+                        "Play\nLv.$pendingNextLevel"
                     },
                     bgColor = Color(0xFF3E83D8),
                     textColor = Color.White,
@@ -556,27 +602,26 @@ private fun VoltorbFlipGameView(
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (board.status == VoltorbFlipStatus.PLAYING) {
                             val (quitState, banked) = VoltorbFlipEngine.quitBoard(board)
-                            val nextLvl = VoltorbFlipEngine.nextLevelAfterRound(quitState)
                             board = quitState
                             memoOpen = false
                             onSaveVoltorbState(
                                 quitState,
-                                nextLvl,
-                                if (banked > 0) state.voltorbFlipConsecutiveHighWins else 0,
+                                1,
+                                0,
                                 banked,
-                                if (banked > 0) "Voltorb Flip: banked +${banked}W!" else "Voltorb Flip round ended."
+                                if (banked > 0) "Voltorb Flip: cashed out +${banked}W (reset to Lv.1)!" else "Voltorb Flip round reset to Lv.1."
                             )
                         } else {
                             val fresh = VoltorbFlipEngine.newBoard(
-                                level = state.voltorbFlipLevel,
-                                consecutiveHighWins = state.voltorbFlipConsecutiveHighWins
+                                level = pendingNextLevel,
+                                consecutiveHighWins = pendingNextStreak
                             )
                             board = fresh
                             memoOpen = false
                             onSaveVoltorbState(
                                 fresh,
-                                state.voltorbFlipLevel,
-                                state.voltorbFlipConsecutiveHighWins,
+                                pendingNextLevel,
+                                pendingNextStreak,
                                 0,
                                 null
                             )
@@ -607,6 +652,7 @@ private fun VoltorbFlipGameView(
                             text = when {
                                 won -> "Board Cleared! +${board.currentWatts}W"
                                 banked -> "Cashed Out! +${board.currentWatts}W"
+                                board.status == VoltorbFlipStatus.QUIT -> "Quit Game (0W)"
                                 else -> "Voltorb Detonated! 0W"
                             },
                             color = Color(0xFF1F2937),
@@ -614,7 +660,11 @@ private fun VoltorbFlipGameView(
                             fontSize = 14.sp
                         )
                         Text(
-                            text = "Next Round: Lv.${state.voltorbFlipLevel}",
+                            text = if (board.status == VoltorbFlipStatus.QUIT) {
+                                "Next Round: Lv.1 (New Run)"
+                            } else {
+                                "Next Round: Lv.$pendingNextLevel"
+                            },
                             color = Color(0xFF4B5563),
                             fontSize = 12.sp
                         )
@@ -623,21 +673,21 @@ private fun VoltorbFlipGameView(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             val fresh = VoltorbFlipEngine.newBoard(
-                                level = state.voltorbFlipLevel,
-                                consecutiveHighWins = state.voltorbFlipConsecutiveHighWins
+                                level = pendingNextLevel,
+                                consecutiveHighWins = pendingNextStreak
                             )
                             board = fresh
                             memoOpen = false
                             onSaveVoltorbState(
                                 fresh,
-                                state.voltorbFlipLevel,
-                                state.voltorbFlipConsecutiveHighWins,
+                                pendingNextLevel,
+                                pendingNextStreak,
                                 0,
                                 null
                             )
                         }
                     ) {
-                        Text("Play Lv.${state.voltorbFlipLevel}")
+                        Text("Play Lv.$pendingNextLevel")
                     }
                 }
             }
@@ -646,7 +696,7 @@ private fun VoltorbFlipGameView(
 }
 
 @Composable
-private fun VoltorbCounterPanel(label: String, value: Int) {
+private fun VoltorbCounterPanel(label: String, valueText: String) {
     Surface(
         color = Color(0xFFF6F6F6),
         shape = RoundedCornerShape(8.dp),
@@ -664,16 +714,16 @@ private fun VoltorbCounterPanel(label: String, value: Int) {
                 text = label,
                 color = Color(0xFF333333),
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = value.coerceIn(0, 99999).toString().padStart(5, '0'),
+                text = valueText,
                 color = Color(0xFF222222),
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 22.sp,
-                letterSpacing = 2.sp
+                fontSize = 20.sp,
+                letterSpacing = 1.5.sp
             )
         }
     }
@@ -732,44 +782,69 @@ private fun VoltorbTileCard(
                     Box(modifier = Modifier.weight(1f).fillMaxSize().background(Color(0xFF28965E)))
                 }
             }
-            // Corner memo indicators
-            if (tile.memoVoltorb || tile.memoOne || tile.memoTwo || tile.memoThree) {
-                Box(modifier = Modifier.fillMaxSize().padding(2.dp)) {
-                    if (tile.memoVoltorb) {
-                        Text(
-                            text = "!",
-                            color = Color(0xFFFFCDD2),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                            modifier = Modifier.align(Alignment.TopStart)
+            // Prominent Memo Coin / Token Overlay
+            val activeMarks = remember(tile.memoVoltorb, tile.memoOne, tile.memoTwo, tile.memoThree) {
+                buildList {
+                    if (tile.memoVoltorb) add(VoltorbMemoMark.VOLTORB)
+                    if (tile.memoOne) add(VoltorbMemoMark.ONE)
+                    if (tile.memoTwo) add(VoltorbMemoMark.TWO)
+                    if (tile.memoThree) add(VoltorbMemoMark.THREE)
+                }
+            }
+            if (activeMarks.isNotEmpty()) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .border(1.5.dp, Color(0xFFFFD54F).copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                        .padding(2.dp)
+                ) {
+                    if (activeMarks.size == 1) {
+                        VoltorbMemoCoin(
+                            mark = activeMarks.first(),
+                            voltorbBitmap = voltorbBitmap,
+                            large = true,
+                            modifier = Modifier.fillMaxSize(0.76f)
                         )
-                    }
-                    if (tile.memoOne) {
-                        Text(
-                            text = "1",
-                            color = Color(0xFFFFF59D),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                            modifier = Modifier.align(Alignment.TopEnd)
-                        )
-                    }
-                    if (tile.memoTwo) {
-                        Text(
-                            text = "2",
-                            color = Color(0xFFFFF59D),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                            modifier = Modifier.align(Alignment.BottomStart)
-                        )
-                    }
-                    if (tile.memoThree) {
-                        Text(
-                            text = "3",
-                            color = Color(0xFFFFF59D),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                            modifier = Modifier.align(Alignment.BottomEnd)
-                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(modifier = Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    if (tile.memoVoltorb) {
+                                        VoltorbMemoCoin(VoltorbMemoMark.VOLTORB, voltorbBitmap, large = false, modifier = Modifier.fillMaxSize(0.88f))
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    if (tile.memoOne) {
+                                        VoltorbMemoCoin(VoltorbMemoMark.ONE, voltorbBitmap, large = false, modifier = Modifier.fillMaxSize(0.88f))
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(modifier = Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    if (tile.memoTwo) {
+                                        VoltorbMemoCoin(VoltorbMemoMark.TWO, voltorbBitmap, large = false, modifier = Modifier.fillMaxSize(0.88f))
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    if (tile.memoThree) {
+                                        VoltorbMemoCoin(VoltorbMemoMark.THREE, voltorbBitmap, large = false, modifier = Modifier.fillMaxSize(0.88f))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -918,6 +993,110 @@ private fun MemoStampButton(
         Box(contentAlignment = Alignment.Center) {
             content()
         }
+    }
+}
+
+@Composable
+private fun VoltorbMemoCoin(
+    mark: VoltorbMemoMark,
+    voltorbBitmap: android.graphics.Bitmap,
+    large: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val fillColor = when (mark) {
+        VoltorbMemoMark.VOLTORB -> Color(0xFFFFFFFF)
+        VoltorbMemoMark.ONE -> Color(0xFFF1F5F9)
+        VoltorbMemoMark.TWO -> Color(0xFFFFD54F)
+        VoltorbMemoMark.THREE -> Color(0xFFFF7043)
+    }
+    val rimColor = when (mark) {
+        VoltorbMemoMark.VOLTORB -> Color(0xFFD32F2F)
+        VoltorbMemoMark.ONE -> Color(0xFF334155)
+        VoltorbMemoMark.TWO -> Color(0xFF795548)
+        VoltorbMemoMark.THREE -> Color(0xFF4E342E)
+    }
+    val labelColor = when (mark) {
+        VoltorbMemoMark.THREE -> Color.White
+        else -> Color(0xFF1E293B)
+    }
+    Surface(
+        shape = CircleShape,
+        color = fillColor,
+        border = BorderStroke(if (large) 2.5.dp else 1.5.dp, rimColor),
+        shadowElevation = if (large) 3.dp else 1.dp,
+        modifier = modifier.aspectRatio(1f)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            when (mark) {
+                VoltorbMemoMark.VOLTORB -> Image(
+                    bitmap = voltorbBitmap.asImageBitmap(),
+                    contentDescription = "Voltorb Memo",
+                    filterQuality = FilterQuality.None,
+                    modifier = Modifier.fillMaxSize(0.78f)
+                )
+                VoltorbMemoMark.ONE -> Text(
+                    text = "1",
+                    color = labelColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (large) 16.sp else 9.sp,
+                    lineHeight = if (large) 16.sp else 9.sp
+                )
+                VoltorbMemoMark.TWO -> Text(
+                    text = "2",
+                    color = labelColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (large) 16.sp else 9.sp,
+                    lineHeight = if (large) 16.sp else 9.sp
+                )
+                VoltorbMemoMark.THREE -> Text(
+                    text = "3",
+                    color = labelColor,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (large) 16.sp else 9.sp,
+                    lineHeight = if (large) 16.sp else 9.sp
+                )
+            }
+        }
+    }
+}
+
+private fun triggerExplosionHaptic(
+    context: Context,
+    fallback: androidx.compose.ui.hapticfeedback.HapticFeedback
+) {
+    val didVibrate = runCatching {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return@runCatching false
+
+        if (!vibrator.hasVibrator()) return@runCatching false
+        val timings = longArrayOf(0L, 75L, 45L, 165L)
+        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()) {
+            VibrationEffect.createWaveform(timings, intArrayOf(0, 220, 0, 255), -1)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            VibrationEffect.createWaveform(timings, -1)
+        } else {
+            null
+        }
+        if (effect != null) {
+            vibrator.vibrate(effect)
+            true
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(timings, -1)
+            true
+        }
+    }.getOrDefault(false)
+
+    if (!didVibrate) {
+        fallback.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 }
 
