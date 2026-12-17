@@ -62,10 +62,11 @@ https://github.com/user-attachments/assets/3d9bf759-6331-48c8-a53b-1e4d838bcbe4
 ### Phone Companion Hub & Standalone Walker (`:mobile`)
 - **Standalone Phone Walker Mode (No Watch Required):** Enable **Phone Walker Mode** in the **Walker** tab to track steps via your phone's hardware step counter or **Health Connect** (great for step-only watches and bands) and use the full in-app **Handheld PKWalker** (PK Radar, Dowsing, Wake Gifts, Routes, and Return Stroll). Every action syncs bidirectionally whenever a Wear OS watch is connected.
 - **Resizable Home Screen Widget:** Add the **PKWalker Handheld** widget to your Android home screen (Classic Capsule or 4-Shade LCD style) showing your live partner sprite, steps, Watts, and quick **Radar / Dowsing / Handheld** shortcuts.
-- **Adaptive Dark-First UI & Collapsible Menus:** Dark mode by default with Light and System Auto toggles, bottom `NavigationBar` (**Walker**, **Box**, **Play**, **Plaza**, **Transfers**) when folded, scrollable `NavigationRail` when unfolded, and clean **collapsible dropdown sections** across **Settings** and **Transfers**.
+- **Adaptive Dark-First UI, Display Scaling & Clear Navigation:** Dark mode by default with Light/System Auto toggles, automatic small-screen density normalization plus a manual **Display & UI Scale (`75%–120%`)** slider in Settings, bottom `NavigationBar` (**Walker**, **Box**, **Play**, **Plaza**, **Transfers**) when folded, scrollable `NavigationRail` when unfolded, a labeled **PKDex** pill in the top bar, and clean collapsible dropdown sections.
 - **8 Escalating Progression Emblems:** Earn 8 smoothly escalating multi-requirement Emblems across all non-GameCorner activities (from walking 2,000 steps up to winning 500 trainer battles, Lv.80/Lv.100 squads, and PKDex mastery); each Emblem permanently expands your stroll bag capacity by +1 Visitor and +1 Item (3 base -> 11 max).
 - **PKGameCorner (`Play` Tab):** Includes a one-time `18+` age check: **Voltorb Flip** (Lv.1–8 with `SecureRandom` anti-RNG-manipulation boards, Memo stamps, and W payouts) for everyone, plus rebalanced **PKSlots** (touchscreen 3-reel machine with 5W/15W/25W paylines and custom sprite support) for `18+`.
-- **PKShop (`Plaza` Tab):** Daily rotating market featuring 10 Held Items, 10 Berries, 10 Gen VII TMs / Gen VI HMs, and 10 **Other** rotating items (Evolution Stones & gear, Nature Mints, Ability Capsule & Patch, EV Vitamins, and holdable EV Power Items), plus **Special / Events** featuring the re-buyable **Astral Beacon** to summon a Legendary encounter in your active stroll zone.
+- **PKShop, Seasonal Events & PKPark (`Plaza` Tab):** Daily rotating **PKShop** (Held Items, Berries, TMs/HMs, **Other** items, and Astral Beacon), free GitHub-driven **Events** passes with zero FOMO (starting with **Winter Solstice Festival** featuring **Route Incense**, unlockable **Frostpine Clearing** habitat artwork, and a **★ Shiny Glaceon** finale, plus an **Upcoming** **Blossom Breeze** teaser), and **PKPark** hosting up to 30 companions.
+- **Route Incense:** Use from your Bag via a searchable PKDex-style picker to give any species on your active stroll route a 60% encounter boost across PK Radar & Route Battles until caught or you switch routes.
 - **TMs/HMs, Nature Mints, Vitamins & Ability Modifiers:** Use Gen VII TMs (`TM01–TM100`), Gen VI HMs (`HM01–HM07`), Nature Mints, EV Vitamins, and Ability Capsule/Patch directly from your **Item Bag** on any companion, or equip **EV Power Items** (*Power Weight* through *Power Anklet*) for `+8` EVs per Route Battle win.
 - **32 Scenic Routes:** Includes all **8 Pre-National** routes (*Breezy Meadow*, *Rustling Woods*, *Craggy Trail*, etc.), **12 Post-National** routes, **7 Special** routes, and **5 late-era biome routes** (*Highland Meadow*, *Promenade Terrace*, *Coral Archipelago*, *Misty Wilds*, *Starfall Basin*) inside a slide-in visual route drawer with custom biome artwork.
 - **Original Trainer (OT) Onboarding & Profile:** Prompts for your OT name on first boot (backfilling existing Box companions) and lets you update OT in Settings afterward for newly caught companions.
@@ -119,12 +120,12 @@ flowchart LR
 ## Installation (GitHub Releases)
 
 Download the APKs for your setup from the latest **[GitHub Release](https://github.com/xClouDuk/PKWalker/releases)**:
-1. **`PKWalker-v1.5.3-phone.apk`** - Android Phone / Foldable app *(works standalone with Phone Walker Mode / Health Connect, AND bundles both watch APKs for easy phone-to-watch pushing)*.
-2. **`PKWalker-v1.5.3-watch-app.apk`** - Wear OS 3.0+ watch app *(includes built-in Legacy Watch Face on Wear OS 3.0–3.2; optional if using Phone Walker standalone)*.
-3. **`PKWalker-v1.5.3-watch-face.apk`** - Watch Face Format v1 watch face *(for Wear OS 4.0+ / API 33+ watches only; skipped automatically on Wear OS 3)*.
+1. **`PKWalker-v1.6.0-phone.apk`** - Android Phone / Foldable app *(works standalone with Phone Walker Mode / Health Connect, AND bundles both watch APKs for easy phone-to-watch pushing)*.
+2. **`PKWalker-v1.6.0-watch-app.apk`** - Wear OS 3.0+ watch app *(includes built-in Legacy Watch Face on Wear OS 3.0–3.2; optional if using Phone Walker standalone)*.
+3. **`PKWalker-v1.6.0-watch-face.apk`** - Watch Face Format v1 watch face *(for Wear OS 4.0+ / API 33+ watches only; skipped automatically on Wear OS 3)*.
 
 ### 1. Phone Installation (No PC / ADB Needed)
-1. Download `PKWalker-v1.5.3-phone.apk` directly on your Android phone.
+1. Download `PKWalker-v1.6.0-phone.apk` directly on your Android phone.
 2. Tap the downloaded `.apk` file to install it (Android will ask once to allow *"Install unknown apps"* for your browser or Files app).
 3. If you don't own a Wear OS smartwatch, open PKWalker -> **Walker** tab -> toggle **Phone Walker Mode (Standalone)** ON (or enable **Health App** tracking in Settings for step-only watches) and you're ready to go!
 
@@ -163,12 +164,12 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 <details>
 <summary><strong>Option 2: Install Using Wear Installer 2 (Android Phone)</strong></summary>
 
-1. Download `PKWalker-v1.5.3-watch-app.apk` (and `PKWalker-v1.5.3-watch-face.apk` if your watch is on Wear OS 4.0+) onto your phone.
+1. Download `PKWalker-v1.6.0-watch-app.apk` (and `PKWalker-v1.6.0-watch-face.apk` if your watch is on Wear OS 4.0+) onto your phone.
 2. Install **[Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2)** (free on Google Play) on your phone.
 3. On your watch's **Wireless debugging** screen, tap **Pair new device** to view the pairing **IP address & port** and **6-digit pairing code**.
 4. Open **Wear Installer 2** -> **Settings / Pair** and enter that IP, port, and 6-digit code *(one-time setup)*.
-5. Open the **Custom APK** tab in **Wear Installer 2**, pick `PKWalker-v1.5.3-watch-app.apk`, and tap **Install**.
-6. *(Wear OS 4+ only)* Repeat for `PKWalker-v1.5.3-watch-face.apk`.
+5. Open the **Custom APK** tab in **Wear Installer 2**, pick `PKWalker-v1.6.0-watch-app.apk`, and tap **Install**.
+6. *(Wear OS 4+ only)* Repeat for `PKWalker-v1.6.0-watch-face.apk`.
 
 </details>
 
@@ -176,7 +177,7 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
 <summary><strong>Option 3: Install From a Windows or Mac Computer (ADB)</strong></summary>
 
 1. Download Google's free **[Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)** zip and unzip it into a folder.
-2. Copy `PKWalker-v1.5.3-watch-app.apk` (and `PKWalker-v1.5.3-watch-face.apk` for Wear OS 4+) into that `platform-tools` folder.
+2. Copy `PKWalker-v1.6.0-watch-app.apk` (and `PKWalker-v1.6.0-watch-face.apk` for Wear OS 4+) into that `platform-tools` folder.
 3. Open **PowerShell / Command Prompt** (Windows) or **Terminal** (Mac) inside that folder.
 4. **One-time pairing:** On your watch's **Wireless debugging** screen, tap **Pair new device**, then run using the pairing IP & port shown on the watch:
    ```bash
@@ -189,9 +190,9 @@ Make sure your watch and phone (or PC) are connected to the **same Wi-Fi network
    ```
 6. **Install:**
    ```bash
-   adb install -r PKWalker-v1.5.3-watch-app.apk
+   adb install -r PKWalker-v1.6.0-watch-app.apk
    # Wear OS 4.0+ (API 33+) only - omit on Wear OS 3 watches:
-   adb install -r PKWalker-v1.5.3-watch-face.apk
+   adb install -r PKWalker-v1.6.0-watch-face.apk
    ```
    *(On Windows PowerShell, prefix with `.\adb` if `adb` is not in your system PATH.)*
 

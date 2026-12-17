@@ -230,5 +230,8 @@ data class StrollSession(
     val phoneWattsEarned: Long = 0L,
     val phoneWattsSpent: Long = 0L,
     val seenSpeciesIds: Set<Int> = emptySet(),
+    val activeIncenseSpeciesId: Int? = null,
+    val activeIncenseCourseId: String? = null,
+    val caughtCourseSpeciesIds: Set<Int> = emptySet(),
     val updatedAtEpochMs: Long = 0L
 )

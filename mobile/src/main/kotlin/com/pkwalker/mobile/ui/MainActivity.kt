@@ -12,6 +12,8 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +60,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,9 +71,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
@@ -77,6 +86,7 @@ import com.pkwalker.mobile.BuildConfig
 import com.pkwalker.mobile.data.AppColorSchemeMode
 import com.pkwalker.mobile.data.CompanionRepository
 import com.pkwalker.mobile.data.CompanionState
+import com.pkwalker.mobile.events.GitHubEventClient
 import com.pkwalker.mobile.health.HealthConnectAvailability
 import com.pkwalker.mobile.health.HealthConnectStepClient
 import com.pkwalker.mobile.sensors.PhoneStepTracker
@@ -97,6 +107,7 @@ import com.pkwalker.mobile.update.ReleaseInfo
 import com.pkwalker.mobile.update.UpdateCheckResult
 import com.pkwalker.mobile.weather.OpenMeteoWeatherService
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.engine.DowsingStartResult
 import com.pkwalker.shared.engine.DowsingState
 import com.pkwalker.shared.engine.PkWalkerEngine
@@ -147,6 +158,7 @@ private enum class PlaySubMode(val label: String) {
 
 private enum class PlazaSubMode(val label: String) {
     SHOP("PKShop"),
+    EVENTS("Events"),
     PARK("PKPark")
 }
 
@@ -354,6 +366,8 @@ class MainActivity : ComponentActivity() {
             var remoteEntries by remember { mutableStateOf<List<RemoteEntryInfo>>(emptyList()) }
             var ftpBusy by remember { mutableStateOf(false) }
             var courseDrawerOpen by remember { mutableStateOf(false) }
+            var pendingCourseSwitchWithIncense by remember { mutableStateOf<String?>(null) }
+            var eventsBusy by remember { mutableStateOf(false) }
             var updateBusy by remember { mutableStateOf(false) }
             var updateDownloadBusy by remember { mutableStateOf(false) }
             var updateStatusText by remember { mutableStateOf<String?>(null) }
@@ -765,12 +779,33 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(Unit) {
+                if (state.cachedEvents.isEmpty()) {
+                    val bundled = GitHubEventClient.loadBundledCatalog(applicationContext)
+                    repository.updateEventsCatalog(bundled, fromRemote = false)
+                }
+            }
+
             val useDarkTheme = when (state.appColorSchemeMode) {
                 AppColorSchemeMode.DARK -> true
                 AppColorSchemeMode.LIGHT -> false
                 AppColorSchemeMode.SYSTEM -> isSystemInDarkTheme()
             }
+            val baseDensity = LocalDensity.current
+            val screenWidthDp = LocalConfiguration.current.screenWidthDp
+            val autoScale = if (screenWidthDp in 300..384) {
+                (screenWidthDp / 400f).coerceIn(0.86f, 1.0f)
+            } else {
+                1.0f
+            }
+            val manualScale = state.uiScalePercent.coerceIn(75, 120) / 100f
+            val finalUiScale = (autoScale * manualScale).coerceIn(0.72f, 1.25f)
+            val scaledDensity = Density(
+                density = baseDensity.density * finalUiScale,
+                fontScale = baseDensity.fontScale * finalUiScale
+            )
 
+            CompositionLocalProvider(LocalDensity provides scaledDensity) {
             MaterialTheme(
                 colorScheme = if (useDarkTheme) darkColorScheme() else lightColorScheme()
             ) {
@@ -802,16 +837,52 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 actions = {
-                                    IconButton(onClick = { activeTab = MobileTab.PKDEX }) {
-                                        Icon(
-                                            Icons.Filled.MenuBook,
-                                            contentDescription = "PKDex",
-                                            tint = if (activeTab == MobileTab.PKDEX) {
+                                    Surface(
+                                        color = if (activeTab == MobileTab.PKDEX) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (activeTab == MobileTab.PKDEX) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
-                                                MaterialTheme.colorScheme.onSurface
+                                                MaterialTheme.colorScheme.outlineVariant
                                             }
-                                        )
+                                        ),
+                                        modifier = Modifier
+                                            .padding(end = 4.dp)
+                                            .clickable { activeTab = MobileTab.PKDEX }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.MenuBook,
+                                                contentDescription = "Open PKDex",
+                                                tint = if (activeTab == MobileTab.PKDEX) {
+                                                    MaterialTheme.colorScheme.onPrimary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                },
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "PKDex",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (activeTab == MobileTab.PKDEX) {
+                                                    MaterialTheme.colorScheme.onPrimary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                     IconButton(onClick = { activeTab = MobileTab.AWARDS }) {
                                         Icon(
@@ -1094,6 +1165,13 @@ class MainActivity : ComponentActivity() {
                                                         onOpenEmblems = {
                                                             awardsInitialTab = AwardsSubTab.EMBLEMS
                                                             activeTab = MobileTab.AWARDS
+                                                        },
+                                                        onOpenPkDex = {
+                                                            activeTab = MobileTab.PKDEX
+                                                        },
+                                                        onOpenEvents = {
+                                                            plazaSubMode = PlazaSubMode.EVENTS
+                                                            activeTab = MobileTab.PLAZA
                                                         }
                                                     )
 
@@ -1329,6 +1407,14 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
+                                            onActivateIncense = { speciesId ->
+                                                scope.launch {
+                                                    val activated = repository.activateRouteIncense(speciesId)
+                                                    if (activated) {
+                                                        syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                    }
+                                                }
+                                            },
                                             onExportPkFile = { mon ->
                                                 pendingExportPokemon = mon
                                                 val ext = mon.originFormat.name.lowercase().takeIf { it.startsWith("pk") } ?: "pk9"
@@ -1549,6 +1635,39 @@ class MainActivity : ComponentActivity() {
                                                         onGoToBox = {
                                                             returnToHandheldAfterBoxSend = false
                                                             activeTab = MobileTab.BOX
+                                                        }
+                                                    )
+
+                                                    PlazaSubMode.EVENTS -> EventsScreen(
+                                                        state = state,
+                                                        eventsBusy = eventsBusy,
+                                                        onCheckEvents = {
+                                                            scope.launch {
+                                                                eventsBusy = true
+                                                                GitHubEventClient.fetchLatestCatalog(applicationContext)
+                                                                    .onSuccess { manifest ->
+                                                                        repository.updateEventsCatalog(manifest, fromRemote = true)
+                                                                    }
+                                                                    .onFailure {
+                                                                        val bundled = GitHubEventClient.loadBundledCatalog(applicationContext)
+                                                                        repository.updateEventsCatalog(bundled, fromRemote = false)
+                                                                        repository.update { s ->
+                                                                            s.copy(lastStatusBanner = "Using bundled events (offline / GitHub unavailable).")
+                                                                        }
+                                                                    }
+                                                                eventsBusy = false
+                                                            }
+                                                        },
+                                                        onActivateEvent = { eventId ->
+                                                            scope.launch { repository.setActiveEvent(eventId) }
+                                                        },
+                                                        onClaimTier = { eventId, tierNum ->
+                                                            scope.launch {
+                                                                val claimed = repository.claimEventTier(eventId, tierNum)
+                                                                if (claimed) {
+                                                                    syncClient.pushPhoneSessionToWatch(repository.current().watchSession)
+                                                                }
+                                                            }
                                                         }
                                                     )
 
@@ -1872,6 +1991,9 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 }
                                             },
+                                            onChangeUiScalePercent = { pct ->
+                                                scope.launch { repository.setUiScalePercent(pct) }
+                                            },
                                             onSelectTemperatureUnit = handleSelectTemperatureUnit,
                                             onSelectSyncPerformanceMode = handleSelectSyncMode,
                                             onSelectStepTrackingSource = handleSelectStepSource,
@@ -1957,24 +2079,59 @@ class MainActivity : ComponentActivity() {
                         lifetimeWatts = state.watchSession.lifetimeWatts,
                         unlockAllCourses = state.unlockAllCourses,
                         onSelectCourse = { courseId ->
-                            scope.launch {
-                                val course = CourseCatalog.findById(courseId)
-                                val now = System.currentTimeMillis()
-                                repository.update {
-                                    it.copy(
-                                        selectedCourseId = courseId,
-                                        watchSession = it.watchSession.copy(
-                                            courseId = courseId,
-                                            updatedAtEpochMs = now
-                                        ),
-                                        lastStatusBanner = "Route -> ${course.name}"
-                                    )
+                            val hasActiveIncense = state.watchSession.activeIncenseSpeciesId != null &&
+                                courseId != state.watchSession.activeIncenseCourseId
+                            if (hasActiveIncense) {
+                                pendingCourseSwitchWithIncense = courseId
+                            } else {
+                                scope.launch {
+                                    val updatedSession = repository.selectCourse(courseId)
+                                    syncClient.syncCourse(courseId)
+                                    syncClient.pushPhoneSessionToWatch(updatedSession)
                                 }
-                                syncClient.syncCourse(courseId)
                             }
                         },
                         onDismiss = { courseDrawerOpen = false }
                     )
+
+                    val switchCourseId = pendingCourseSwitchWithIncense
+                    if (switchCourseId != null) {
+                        val nextCourse = remember(switchCourseId) { CourseCatalog.findById(switchCourseId) }
+                        val activeIncenseName = remember(state.watchSession.activeIncenseSpeciesId) {
+                            state.watchSession.activeIncenseSpeciesId?.let { NationalDexCatalog.lookup(it).name }
+                                ?: "chosen species"
+                        }
+                        AlertDialog(
+                            onDismissRequest = { pendingCourseSwitchWithIncense = null },
+                            title = { Text("Switch Stroll Route?") },
+                            text = {
+                                Text(
+                                    text = "Your active Route Incense for $activeIncenseName (60% encounter boost) is tied to your current route. Switching to ${nextCourse.name} will end the incense and remove its boosted rate.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        val targetId = switchCourseId
+                                        pendingCourseSwitchWithIncense = null
+                                        scope.launch {
+                                            val updatedSession = repository.selectCourse(targetId)
+                                            syncClient.syncCourse(targetId)
+                                            syncClient.pushPhoneSessionToWatch(updatedSession)
+                                        }
+                                    }
+                                ) {
+                                    Text("Switch & Lose Incense")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { pendingCourseSwitchWithIncense = null }) {
+                                    Text("Stay on Route")
+                                }
+                            }
+                        )
+                    }
 
                     if (showWatchUpdateDialog) {
                         WatchAdbUpdateDialog(
@@ -2147,6 +2304,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }

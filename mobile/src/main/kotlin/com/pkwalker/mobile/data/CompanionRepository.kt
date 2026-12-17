@@ -30,6 +30,13 @@ import com.pkwalker.shared.engine.RadarBattleAction
 import com.pkwalker.shared.engine.RadarStartResult
 import com.pkwalker.shared.engine.StepCounterDeltaCalculator
 import com.pkwalker.shared.engine.WakeGiftResult
+import com.pkwalker.shared.events.EventCatalogManifest
+import com.pkwalker.shared.events.EventEngine
+import com.pkwalker.shared.events.EventHabitatPreset
+import com.pkwalker.shared.events.EventPassDefinition
+import com.pkwalker.shared.events.EventPassStatus
+import com.pkwalker.shared.events.EventProgressState
+import com.pkwalker.shared.events.EventRewardKind
 import com.pkwalker.shared.gamecorner.VoltorbFlipBoardState
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StepTrackingSource
@@ -136,6 +143,13 @@ data class CompanionState(
     val voltorbFlipConsecutiveHighWins: Int = 0,
     val activeVoltorbBoard: VoltorbFlipBoardState? = null,
     val pkShopUserSalt: Long = 0L,
+    val uiScalePercent: Int = 100,
+    val cachedEvents: List<EventPassDefinition> = emptyList(),
+    val activeEventId: String? = "winter_solstice",
+    val eventProgressById: Map<String, EventProgressState> = emptyMap(),
+    val unlockedParkHabitats: List<EventHabitatPreset> = emptyList(),
+    val earnedEventBadges: List<String> = emptyList(),
+    val lastEventsSyncEpochMs: Long = 0L,
     val lastStatusBanner: String = "Checking watch connection..."
 )
 
@@ -654,7 +668,7 @@ class CompanionRepository(private val context: Context) {
             )
             fun replaceMon(mon: WalkerPokemon): WalkerPokemon = if (mon.id == pokemonId) nextMon else mon
             evolved = true
-            state.copy(
+            val nextState = state.copy(
                 pcBox = state.pcBox.map(::replaceMon),
                 bagItems = nextBag,
                 discoveredDex = updatedDex,
@@ -668,6 +682,7 @@ class CompanionRepository(private val context: Context) {
                 ),
                 lastStatusBanner = "Congratulations! ${target.nickname} evolved into ${nextMon.speciesName}!"
             )
+            creditActiveEvent(nextState, evolutions = 1)
         }
         return evolved
     }
@@ -852,7 +867,7 @@ class CompanionRepository(private val context: Context) {
             } else {
                 state.discoveredDex
             }
-            state.copy(
+            val baseNext = state.copy(
                 pcBox = nextBox,
                 discoveredDex = nextDex,
                 pendingRouteEncounter = encounteredWild ?: state.pendingRouteEncounter,
@@ -869,6 +884,15 @@ class CompanionRepository(private val context: Context) {
                 ),
                 lastStatusBanner = banner
             )
+            if (playerWon) {
+                creditActiveEvent(
+                    baseNext,
+                    routeBattlesWon = if (!wasBoosted) 1 else 0,
+                    boostedBattlesWon = if (wasBoosted) 1 else 0
+                )
+            } else {
+                baseNext
+            }
         }
         return current().watchSession
     }
@@ -941,18 +965,32 @@ class CompanionRepository(private val context: Context) {
             box = hydratedBox,
             session = hydratedSession
         )
+        val caughtIds = backfilledDex.filterValues { it.caught }.keys
+        val courseCaughtIds = CourseCatalog.effectiveWildPool(CourseCatalog.findById(hydratedSession.courseId))
+            .map { it.speciesId }
+            .filter { it in caughtIds }
+            .toSet()
+        val finalHydratedSession = hydratedSession.copy(
+            caughtCourseSpeciesIds = hydratedSession.caughtCourseSpeciesIds + courseCaughtIds
+        )
         val ensuredSalt = if (state.pkShopUserSalt == 0L) {
             SecureRandom().nextLong().let { if (it == 0L) 1L else it }
         } else {
             state.pkShopUserSalt
         }
+        val ensuredEvents = if (state.cachedEvents.isEmpty()) {
+            EventEngine.bundledManifest().events
+        } else {
+            state.cachedEvents
+        }
         return if (
             hydratedBox == state.pcBox &&
-            hydratedSession == state.watchSession &&
+            finalHydratedSession == state.watchSession &&
             hydratedTeam == state.battleTeamIds &&
             sanitizedSources == state.detectedHealthConnectSources &&
             backfilledDex == state.discoveredDex &&
-            ensuredSalt == state.pkShopUserSalt
+            ensuredSalt == state.pkShopUserSalt &&
+            ensuredEvents == state.cachedEvents
         ) {
             state
         } else {
@@ -961,8 +999,9 @@ class CompanionRepository(private val context: Context) {
                 battleTeamIds = hydratedTeam,
                 detectedHealthConnectSources = sanitizedSources,
                 discoveredDex = backfilledDex,
-                watchSession = hydratedSession,
-                pkShopUserSalt = ensuredSalt
+                watchSession = finalHydratedSession,
+                pkShopUserSalt = ensuredSalt,
+                cachedEvents = ensuredEvents
             )
         }
     }
@@ -1148,12 +1187,24 @@ class CompanionRepository(private val context: Context) {
                     nextDex = recordDiscoveries(nextDex, listOf(dex to routeName), now, markCaught = false)
                 }
             }
-            state.copy(
+            val nextState = state.copy(
                 watchSession = merged,
                 discoveredDex = nextDex,
                 theme = merged.theme,
                 selectedCourseId = merged.courseId,
                 watchLastContactEpochMs = now
+            )
+            val deltaSteps = (merged.lifetimeSteps - state.watchSession.lifetimeSteps).coerceAtLeast(0L).toInt()
+            val deltaVisitors = (merged.totalVisitorsCaught - state.watchSession.totalVisitorsCaught).coerceAtLeast(0)
+            val deltaDowsing = ((merged.totalItemsFound - state.watchSession.totalItemsFound) -
+                (merged.totalGiftsReceived - state.watchSession.totalGiftsReceived)).coerceAtLeast(0)
+            val deltaGifts = (merged.totalGiftsReceived - state.watchSession.totalGiftsReceived).coerceAtLeast(0)
+            creditActiveEvent(
+                nextState,
+                deltaSteps = deltaSteps,
+                visitors = deltaVisitors,
+                dowsing = deltaDowsing,
+                gifts = deltaGifts
             )
         }
     }
@@ -1211,12 +1262,13 @@ class CompanionRepository(private val context: Context) {
                 .copy(updatedAtEpochMs = now)
             wattsChanged = stepped.watts != state.watchSession.watts
             pushedSession = stepped
-            state.copy(
+            val nextState = state.copy(
                 watchSession = stepped,
                 lastPhoneStepCounterValue = outcome.newBaselineReading,
                 lastPhoneBootCount = outcome.newBootCount,
                 lastPhoneStepTimestampMs = outcome.newTimestampMs
             )
+            creditActiveEvent(nextState, deltaSteps = outcome.deltaSteps)
         }
         return pushedSession to wattsChanged
     }
@@ -1287,10 +1339,15 @@ class CompanionRepository(private val context: Context) {
             is WakeGiftResult.NoEvent -> result.message.ifBlank { "$partnerName didn't find a gift this time." }
         }
         update { state ->
-            state.copy(
+            val nextState = state.copy(
                 watchSession = incremented,
                 lastStatusBanner = banner
             )
+            if (result is WakeGiftResult.ItemGift || result is WakeGiftResult.WattsGift) {
+                creditActiveEvent(nextState, gifts = 1)
+            } else {
+                nextState
+            }
         }
         val latest = current().watchSession
         return when (result) {
@@ -1366,11 +1423,16 @@ class CompanionRepository(private val context: Context) {
             } else {
                 current.copy(lastEventText = battle.message, updatedAtEpochMs = now)
             }
-            state.copy(
+            val nextState = state.copy(
                 watchSession = next,
                 discoveredDex = nextDex,
                 lastStatusBanner = next.lastEventText
             )
+            if (battle.caught && next.totalVisitorsCaught > current.totalVisitorsCaught) {
+                creditActiveEvent(nextState, visitors = 1)
+            } else {
+                nextState
+            }
         }
         return current().watchSession
     }
@@ -1407,10 +1469,15 @@ class CompanionRepository(private val context: Context) {
             } else {
                 current.copy(lastEventText = dowsingState.feedback, updatedAtEpochMs = now)
             }
-            state.copy(
+            val nextState = state.copy(
                 watchSession = next,
                 lastStatusBanner = next.lastEventText
             )
+            if (dowsingState.won) {
+                creditActiveEvent(nextState, dowsing = 1)
+            } else {
+                nextState
+            }
         }
         return current().watchSession
     }
@@ -1542,7 +1609,12 @@ class CompanionRepository(private val context: Context) {
             }
             wattsChanged = nextSession.watts != currentSession.watts
             updatedToPush = nextSession
-            state.copy(watchSession = nextSession)
+            val nextState = state.copy(watchSession = nextSession)
+            if (outcome.deltaSteps > 0) {
+                creditActiveEvent(nextState, deltaSteps = outcome.deltaSteps)
+            } else {
+                nextState
+            }
         }
         return updatedToPush to wattsChanged
     }
@@ -1791,6 +1863,218 @@ class CompanionRepository(private val context: Context) {
             )
         }
         return current().watchSession
+    }
+
+    suspend fun setUiScalePercent(percent: Int) {
+        val clamped = percent.coerceIn(75, 120)
+        update { state ->
+            state.copy(uiScalePercent = clamped)
+        }
+    }
+
+    suspend fun selectCourse(courseId: String): StrollSession {
+        val now = System.currentTimeMillis()
+        val course = CourseCatalog.findById(courseId)
+        update { state ->
+            val current = state.watchSession
+            val clearingIncense = current.activeIncenseSpeciesId != null && courseId != current.activeIncenseCourseId
+            val caughtIds = state.discoveredDex.filterValues { it.caught }.keys
+            val routeCaught = CourseCatalog.effectiveWildPool(course)
+                .map { it.speciesId }
+                .filter { it in caughtIds }
+                .toSet()
+            state.copy(
+                selectedCourseId = courseId,
+                watchSession = current.copy(
+                    courseId = courseId,
+                    activeIncenseSpeciesId = if (clearingIncense) null else current.activeIncenseSpeciesId,
+                    activeIncenseCourseId = if (clearingIncense) null else current.activeIncenseCourseId,
+                    caughtCourseSpeciesIds = routeCaught,
+                    updatedAtEpochMs = now
+                ),
+                lastStatusBanner = if (clearingIncense) {
+                    "Route -> ${course.name} (Route Incense wore off)."
+                } else {
+                    "Route -> ${course.name}"
+                }
+            )
+        }
+        return current().watchSession
+    }
+
+    suspend fun activateRouteIncense(speciesId: Int): Boolean {
+        val now = System.currentTimeMillis()
+        var activated = false
+        update { state ->
+            val courseId = state.watchSession.courseId.ifBlank { state.selectedCourseId }
+            val course = CourseCatalog.findById(courseId)
+            val validTarget = CourseCatalog.effectiveWildPool(course).any { it.speciesId == speciesId }
+            val owned = state.bagItems.firstOrNull { ItemCatalog.isIncense(it.name) }?.quantity ?: 0
+            if (!validTarget || owned <= 0) {
+                return@update state
+            }
+            val meta = NationalDexCatalog.lookup(speciesId)
+            activated = true
+            state.copy(
+                bagItems = decrementBagItem(state.bagItems, "Route Incense"),
+                watchSession = state.watchSession.copy(
+                    activeIncenseSpeciesId = speciesId,
+                    activeIncenseCourseId = courseId,
+                    lastEventText = "Route Incense active: ${meta.name} (60%) on ${course.name}!",
+                    updatedAtEpochMs = now
+                ),
+                lastStatusBanner = "Route Incense active for ${meta.name} on ${course.name}! Boosted (60%) until caught or route changed."
+            )
+        }
+        return activated
+    }
+
+    suspend fun updateEventsCatalog(manifest: EventCatalogManifest, fromRemote: Boolean) {
+        val now = System.currentTimeMillis()
+        update { state ->
+            val incoming = manifest.events
+            if (incoming.isEmpty()) return@update state
+            val playableIds = incoming.filter { EventEngine.isPlayable(it) }.map { it.id }.toSet()
+            val nextActiveId = when {
+                state.activeEventId != null && state.activeEventId in playableIds -> state.activeEventId
+                else -> incoming.firstOrNull { it.status == EventPassStatus.ACTIVE }?.id
+                    ?: incoming.firstOrNull { EventEngine.isPlayable(it) }?.id
+            }
+            state.copy(
+                cachedEvents = incoming,
+                activeEventId = nextActiveId,
+                lastEventsSyncEpochMs = if (fromRemote) now else state.lastEventsSyncEpochMs,
+                lastStatusBanner = if (fromRemote) {
+                    "Synced ${incoming.size} event pass(es) from GitHub!"
+                } else {
+                    state.lastStatusBanner
+                }
+            )
+        }
+    }
+
+    suspend fun setActiveEvent(eventId: String) {
+        update { state ->
+            val def = state.cachedEvents.firstOrNull { it.id == eventId } ?: return@update state
+            if (!EventEngine.isPlayable(def)) {
+                return@update state.copy(lastStatusBanner = "${def.title} is upcoming and cannot be activated yet.")
+            }
+            state.copy(
+                activeEventId = eventId,
+                lastStatusBanner = "Active Event Pass -> ${def.title}"
+            )
+        }
+    }
+
+    suspend fun claimEventTier(eventId: String, tierNumber: Int): Boolean {
+        var claimed = false
+        val now = System.currentTimeMillis()
+        update { state ->
+            val def = state.cachedEvents.firstOrNull { it.id == eventId } ?: return@update state
+            val prog = state.eventProgressById[eventId] ?: EventProgressState(eventId = eventId)
+            val tierDef = def.tiers.firstOrNull { it.tier == tierNumber } ?: return@update state
+            if (prog.points < tierDef.requiredPoints || tierNumber in prog.claimedTiers) {
+                return@update state
+            }
+
+            var nextWattsAdded = 0
+            var nextBag = state.bagItems
+            val addedCompanions = mutableListOf<WalkerPokemon>()
+            var nextHabitats = state.unlockedParkHabitats
+            var nextBadges = state.earnedEventBadges
+            var nextDex = state.discoveredDex
+
+            tierDef.rewards.forEach { reward ->
+                when (reward.kind) {
+                    EventRewardKind.WATTS -> nextWattsAdded += reward.watts.coerceAtLeast(0)
+                    EventRewardKind.ITEM -> if (reward.itemName.isNotBlank()) {
+                        repeat(reward.itemQuantity.coerceAtLeast(1)) {
+                            nextBag = incrementBagItem(nextBag, reward.itemName)
+                        }
+                    }
+                    EventRewardKind.COMPANION -> if (reward.speciesId in 1..NationalDexCatalog.MAX_DEX) {
+                        val companion = EventEngine.materializeCompanion(
+                            reward = reward,
+                            eventTitle = def.title,
+                            otName = state.trainerOtName,
+                            otId = state.trainerTid,
+                            otSid = state.trainerSid
+                        )
+                        addedCompanions += companion
+                        nextDex = recordDiscoveries(
+                            current = nextDex,
+                            speciesWithLocation = listOf(companion.speciesId to def.title),
+                            now = now,
+                            markCaught = true
+                        )
+                    }
+                    EventRewardKind.PARK_HABITAT -> {
+                        val preset = def.habitatPreset
+                        if (preset != null && nextHabitats.none { it.id == preset.id }) {
+                            nextHabitats = nextHabitats + preset
+                        }
+                    }
+                    EventRewardKind.BADGE -> {
+                        val badge = reward.badgeTitle.ifBlank { reward.label }
+                        if (badge.isNotBlank() && badge !in nextBadges) {
+                            nextBadges = nextBadges + badge
+                        }
+                    }
+                }
+            }
+
+            val updatedProg = prog.copy(claimedTiers = prog.claimedTiers + tierNumber)
+            val nextSession = state.watchSession.copy(
+                watts = state.watchSession.watts + nextWattsAdded,
+                lifetimeWatts = state.watchSession.lifetimeWatts + nextWattsAdded.toLong(),
+                phoneWattsEarned = state.watchSession.phoneWattsEarned + nextWattsAdded.toLong(),
+                updatedAtEpochMs = if (nextWattsAdded > 0) now else state.watchSession.updatedAtEpochMs
+            )
+            claimed = true
+            state.copy(
+                pcBox = addedCompanions + state.pcBox,
+                bagItems = nextBag,
+                discoveredDex = nextDex,
+                unlockedParkHabitats = nextHabitats,
+                earnedEventBadges = nextBadges,
+                eventProgressById = state.eventProgressById + (eventId to updatedProg),
+                watchSession = nextSession,
+                lastStatusBanner = "Claimed Tier ${tierDef.tier} (${tierDef.title}) from ${def.title}!"
+            )
+        }
+        return claimed
+    }
+
+    private fun creditActiveEvent(
+        state: CompanionState,
+        deltaSteps: Int = 0,
+        visitors: Int = 0,
+        dowsing: Int = 0,
+        gifts: Int = 0,
+        routeBattlesWon: Int = 0,
+        boostedBattlesWon: Int = 0,
+        evolutions: Int = 0
+    ): CompanionState {
+        val activeId = state.activeEventId ?: return state
+        val activeDef = state.cachedEvents.firstOrNull { it.id == activeId } ?: return state
+        if (!EventEngine.isPlayable(activeDef)) return state
+        if (deltaSteps <= 0 && visitors <= 0 && dowsing <= 0 && gifts <= 0 &&
+            routeBattlesWon <= 0 && boostedBattlesWon <= 0 && evolutions <= 0
+        ) {
+            return state
+        }
+        val prev = state.eventProgressById[activeId] ?: EventProgressState(eventId = activeId)
+        val updated = EventEngine.applyActivity(
+            progress = prev,
+            deltaSteps = deltaSteps,
+            visitorsCaught = visitors,
+            dowsingFinds = dowsing,
+            giftsChecked = gifts,
+            routeBattlesWon = routeBattlesWon,
+            boostedBattlesWon = boostedBattlesWon,
+            evolutionsCompleted = evolutions
+        )
+        return state.copy(eventProgressById = state.eventProgressById + (activeId to updated))
     }
 
     private fun accumulateCompanionTime(session: StrollSession, nowEpochMs: Long): StrollSession {

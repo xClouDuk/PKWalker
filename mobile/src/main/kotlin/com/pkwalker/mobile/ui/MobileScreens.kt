@@ -30,9 +30,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,12 +61,16 @@ import com.pkwalker.mobile.transfer.LoadedLocalSave
 import com.pkwalker.mobile.transfer.RemoteEntryInfo
 import com.pkwalker.mobile.transfer.SaveBackupRecord
 import com.pkwalker.shared.catalog.CourseCatalog
+import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.engine.PkWalkerEngine
+import com.pkwalker.shared.events.EventEngine
+import com.pkwalker.shared.events.EventProgressState
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.StepTrackingSource
 import com.pkwalker.shared.model.SyncPerformanceMode
 import com.pkwalker.shared.model.TemperatureFormatter
 import com.pkwalker.shared.model.TemperatureUnit
+import kotlin.math.roundToInt
 import com.pkwalker.shared.model.WalkerPokemon
 import com.pkwalker.shared.progression.EmblemCatalog
 import com.pkwalker.shared.transfer.SaveEditAction
@@ -90,7 +96,9 @@ fun WalkerDashboardScreen(
     onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
     onRefreshWeather: () -> Unit,
     onRefreshWatchNodes: () -> Unit,
-    onOpenEmblems: () -> Unit = {}
+    onOpenEmblems: () -> Unit = {},
+    onOpenPkDex: () -> Unit = {},
+    onOpenEvents: () -> Unit = {}
 ) {
     val activeCourse = remember(state.selectedCourseId) { CourseCatalog.findById(state.selectedCourseId) }
     val lcdMode = state.theme == DisplayTheme.LCD_MONOCHROME
@@ -163,9 +171,107 @@ fun WalkerDashboardScreen(
                         text = "Visitors: ${state.watchSession.caughtVisitors.size}/$maxCap  •  Items: ${state.watchSession.foundItems.size}/$maxCap",
                         color = sub
                     )
+                    val activeIncenseName = if (
+                        state.watchSession.activeIncenseSpeciesId != null &&
+                        state.watchSession.activeIncenseCourseId == state.watchSession.courseId
+                    ) {
+                        NationalDexCatalog.lookup(state.watchSession.activeIncenseSpeciesId!!).name
+                    } else {
+                        null
+                    }
+                    if (activeIncenseName != null) {
+                        Text(
+                            text = "Route Incense Active: $activeIncenseName (60%)",
+                            color = if (lcdMode) fg else Color(0xFF81C784),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     FilledTonalButton(onClick = onOpenHandheldWalker) {
                         Text("Open Handheld PKWalker")
+                    }
+                }
+            }
+        }
+
+        // Quick PKDex + Active Event Pass Strips (compact, discoverable, non-intrusive)
+        item {
+            val caughtCount = remember(state.discoveredDex) { state.discoveredDex.values.count { it.caught } }
+            val seenCount = state.discoveredDex.size
+            val eventsList = state.cachedEvents.ifEmpty { EventEngine.bundledManifest().events }
+            val activeEv = eventsList.firstOrNull { it.id == state.activeEventId }
+            val evProg = activeEv?.let { state.eventProgressById[it.id] ?: EventProgressState(it.id) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenPkDex)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("PKDex Encyclopedia", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "$caughtCount Caught • $seenCount Seen / ${NationalDexCatalog.MAX_DEX}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Text(
+                            text = "Open PKDex ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                if (activeEv != null && evProg != null) {
+                    val maxPts = EventEngine.maxPoints(activeEv).coerceAtLeast(1)
+                    val claimReadyCount = EventEngine.unclaimedTiers(activeEv, evProg).size
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenEvents)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${activeEv.title} • Tier ${evProg.claimedTiers.size}/${activeEv.tiers.size}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (claimReadyCount > 0) "$claimReadyCount Ready!" else "${evProg.points}/$maxPts EP ›",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (claimReadyCount > 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { (evProg.points.toFloat() / maxPts.toFloat()).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -796,6 +902,7 @@ fun SpritesAndSettingsScreen(
     hasBundledWatchApks: Boolean,
     onUpdateTrainerOt: (String) -> Unit,
     onChangeColorScheme: (AppColorSchemeMode) -> Unit,
+    onChangeUiScalePercent: (Int) -> Unit = {},
     onSelectTemperatureUnit: (TemperatureUnit) -> Unit,
     onSelectSyncPerformanceMode: (SyncPerformanceMode) -> Unit,
     onSelectStepTrackingSource: (StepTrackingSource) -> Unit,
@@ -856,7 +963,7 @@ fun SpritesAndSettingsScreen(
         item {
             CollapsibleSettingsCard(
                 title = "App Appearance & Tracking",
-                subtitle = "${state.appColorSchemeMode.label} • ${state.watchSession.temperatureUnit.symbol} • ${state.watchSession.stepTrackingSource.label}"
+                subtitle = "${state.appColorSchemeMode.label} • ${state.uiScalePercent}% Scale • ${state.watchSession.temperatureUnit.symbol} • ${state.watchSession.stepTrackingSource.label}"
             ) {
                 Text(
                     text = "Dark mode is enabled by default. Switch to Light or follow your phone's system setting.",
@@ -865,6 +972,11 @@ fun SpritesAndSettingsScreen(
                 AppAppearanceRow(
                     current = state.appColorSchemeMode,
                     onSelect = onChangeColorScheme
+                )
+                HorizontalDivider()
+                UiScaleSliderRow(
+                    currentPercent = state.uiScalePercent,
+                    onChangePercent = onChangeUiScalePercent
                 )
                 HorizontalDivider()
                 TemperatureUnitRow(
@@ -1393,6 +1505,53 @@ private fun AppAppearanceRow(
                         Text(mode.label, maxLines = 1)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UiScaleSliderRow(
+    currentPercent: Int,
+    onChangePercent: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Display & UI Scale", fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "${currentPercent}%",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Text(
+            text = "Adjust overall text and layout zoom if screens look too large or cramped on your phone.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Slider(
+            value = currentPercent.toFloat(),
+            onValueChange = { raw ->
+                val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(75, 120)
+                if (snapped != currentPercent) onChangePercent(snapped)
+            },
+            valueRange = 75f..120f,
+            steps = 8
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(85 to "Compact", 100 to "Default", 115 to "Large").forEach { (pct, label) ->
+                FilterChip(
+                    selected = currentPercent == pct,
+                    onClick = { onChangePercent(pct) },
+                    label = { Text("$label ($pct%)", maxLines = 1) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +56,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +69,7 @@ import androidx.compose.ui.window.Dialog
 import com.pkwalker.mobile.data.CompanionState
 import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.catalog.ItemCatalog
+import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.engine.DowsingState
 import com.pkwalker.shared.engine.PkWalkerEngine
 import com.pkwalker.shared.engine.PokeRadarBattleState
@@ -319,18 +322,30 @@ fun PhoneWalkerScreen(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Weather + Watts Mini Status Row
+                    // Weather + Active Incense + Watts Mini Status Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         val wxText = TemperatureFormatter.formatBadge(session.weather, session.temperatureUnit)
+                        val incenseSpecies = if (
+                            session.activeIncenseSpeciesId != null &&
+                            session.activeIncenseCourseId == session.courseId
+                        ) {
+                            NationalDexCatalog.lookup(session.activeIncenseSpeciesId!!).name
+                        } else {
+                            null
+                        }
                         Text(
-                            text = wxText,
+                            text = if (incenseSpecies != null) "$wxText • INCENSE: $incenseSpecies" else wxText,
                             color = lcdInk.copy(alpha = 0.85f),
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = "${session.watts}W",
@@ -387,7 +402,9 @@ fun PhoneWalkerScreen(
                                             bitmap = partnerBmp.asImageBitmap(),
                                             contentDescription = partner?.nickname ?: "Partner",
                                             filterQuality = FilterQuality.None,
-                                            modifier = Modifier.size(64.dp)
+                                            modifier = Modifier
+                                                .size(64.dp)
+                                                .graphicsLayer(scaleX = -1f)
                                         )
                                     }
                                     RetroSegmentBar(radarBattle.partnerHp, radarBattle.maxPartnerHp, lcdInk)
@@ -407,14 +424,45 @@ fun PhoneWalkerScreen(
                                         filterQuality = FilterQuality.None,
                                         modifier = Modifier.size(64.dp)
                                     )
+                                    val wildAlreadyCaught = state.discoveredDex[radarBattle.wildPokemon.speciesId]?.caught == true
                                     val shinyTag = if (radarBattle.wildPokemon.isShiny) " ★" else ""
-                                    Text(
-                                        text = "${radarBattle.wildPokemon.speciesName}$shinyTag",
-                                        color = lcdInk,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${radarBattle.wildPokemon.speciesName}$shinyTag",
+                                            color = lcdInk,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (wildAlreadyCaught) {
+                                            Surface(
+                                                color = Color(0xFF2E7D32),
+                                                shape = RoundedCornerShape(999.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.CheckCircle,
+                                                        contentDescription = "Already caught",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(10.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Caught",
+                                                        color = Color.White,
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             RetroDialogueBox(text = radarBattle.message, ink = lcdInk)

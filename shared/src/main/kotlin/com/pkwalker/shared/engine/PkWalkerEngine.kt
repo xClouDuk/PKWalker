@@ -131,6 +131,7 @@ object PkWalkerEngine {
     const val SHINY_ODDS_BASE = 4096
     const val SHINY_ODDS_HIGH_STEPS = 1024
     const val SHINY_BOOST_STEP_THRESHOLD = 10_000
+    const val INCENSE_BOOST_CHANCE_PERCENT = 60
 
     fun maxVisitorsFor(session: StrollSession): Int =
         EmblemCatalog.strollCapacityFor(session.unlockedEmblemsCount)
@@ -405,13 +406,24 @@ object PkWalkerEngine {
         }
 
         val course = CourseCatalog.findById(session.courseId)
-        val encounter = pickWeightedEncounter(
-            course = course,
-            steps = session.stepsThisStroll,
-            weather = session.weather,
-            lastSpeciesId = session.caughtVisitors.lastOrNull()?.speciesId,
-            rng = rng
-        )
+        val pool = CourseCatalog.effectiveWildPool(course)
+        val incenseTarget = if (session.activeIncenseSpeciesId != null && session.activeIncenseCourseId == course.id) {
+            pool.firstOrNull { it.speciesId == session.activeIncenseSpeciesId }
+        } else {
+            null
+        }
+        val incenseTriggered = incenseTarget != null && rng.nextInt(100) < INCENSE_BOOST_CHANCE_PERCENT
+        val encounter = if (incenseTriggered) {
+            incenseTarget!!
+        } else {
+            pickWeightedEncounter(
+                course = course,
+                steps = session.stepsThisStroll,
+                weather = session.weather,
+                lastSpeciesId = session.caughtVisitors.lastOrNull()?.speciesId,
+                rng = rng
+            )
+        }
         val shinyDenominator = if (session.stepsThisStroll >= SHINY_BOOST_STEP_THRESHOLD) {
             SHINY_ODDS_HIGH_STEPS
         } else {
@@ -431,12 +443,17 @@ object PkWalkerEngine {
         ).copy(friendship = 70)
         val weatherBoosted = session.weather.enabled && isWeatherAligned(session.weather, wild.types)
         val shinyPrefix = if (shinyRoll) "★ Sparkling " else ""
+        val incensePrefix = if (incenseTriggered) "Incense lured " else ""
 
         val updatedSession = session.copy(
             watts = session.watts - RADAR_COST_WATTS,
             mood = WalkerMood.CURIOUS,
             seenSpeciesIds = session.seenSpeciesIds + wild.speciesId,
-            lastEventText = "Spotted ${if (shinyRoll) "★ shiny " else "wild "}${wild.speciesName}!"
+            lastEventText = if (incenseTriggered) {
+                "Incense lured ${if (shinyRoll) "★ shiny " else ""}${wild.speciesName}!"
+            } else {
+                "Spotted ${if (shinyRoll) "★ shiny " else "wild "}${wild.speciesName}!"
+            }
         )
 
         return RadarStartResult.Ready(
@@ -446,9 +463,9 @@ object PkWalkerEngine {
                 wildPokemon = wild,
                 weatherBoosted = weatherBoosted,
                 message = if (weatherBoosted) {
-                    "${shinyPrefix}${wild.speciesName} boosted by ${session.weather.condition.label}!"
+                    "${incensePrefix}${shinyPrefix}${wild.speciesName} boosted by ${session.weather.condition.label}!"
                 } else {
-                    "${shinyPrefix}Wild ${wild.speciesName} (Lv.${wild.level}) appeared!"
+                    "${incensePrefix}${shinyPrefix}Wild ${wild.speciesName} (Lv.${wild.level}) appeared!"
                 }
             )
         )
@@ -617,10 +634,18 @@ object PkWalkerEngine {
 
     fun commitCaughtVisitor(session: StrollSession, visitor: WalkerPokemon): StrollSession {
         if (session.caughtVisitors.size >= maxVisitorsFor(session)) return session
+        val incenseDone = session.activeIncenseSpeciesId != null && visitor.speciesId == session.activeIncenseSpeciesId
         return session.copy(
             caughtVisitors = session.caughtVisitors + visitor.copy(friendship = 70),
+            caughtCourseSpeciesIds = session.caughtCourseSpeciesIds + visitor.speciesId,
+            activeIncenseSpeciesId = if (incenseDone) null else session.activeIncenseSpeciesId,
+            activeIncenseCourseId = if (incenseDone) null else session.activeIncenseCourseId,
             mood = WalkerMood.HAPPY,
-            lastEventText = "Befriended ${visitor.speciesName}!"
+            lastEventText = if (incenseDone) {
+                "Befriended ${visitor.speciesName}! Route Incense complete!"
+            } else {
+                "Befriended ${visitor.speciesName}!"
+            }
         )
     }
 
@@ -791,6 +816,12 @@ object PkWalkerEngine {
             incoming.lastGiftOrBoredEpochMs > local.lastGiftOrBoredEpochMs -> incoming.lastGiftSummary
             else -> base.lastGiftSummary
         }
+        val mergedCaughtIds = local.caughtCourseSpeciesIds + incoming.caughtCourseSpeciesIds +
+            base.caughtVisitors.map { it.speciesId }
+        val incenseSatisfied = base.activeIncenseSpeciesId != null && (
+            base.activeIncenseCourseId != base.courseId ||
+                base.caughtVisitors.any { it.speciesId == base.activeIncenseSpeciesId }
+            )
         return base.copy(
             watts = reconciledWatts,
             phoneWattsEarned = maxPhoneEarned,
@@ -808,6 +839,9 @@ object PkWalkerEngine {
             totalGiftsReceived = maxOf(local.totalGiftsReceived, incoming.totalGiftsReceived),
             unlockedEmblemsCount = maxOf(local.unlockedEmblemsCount, incoming.unlockedEmblemsCount),
             seenSpeciesIds = local.seenSpeciesIds + incoming.seenSpeciesIds,
+            caughtCourseSpeciesIds = mergedCaughtIds,
+            activeIncenseSpeciesId = if (incenseSatisfied) null else base.activeIncenseSpeciesId,
+            activeIncenseCourseId = if (incenseSatisfied) null else base.activeIncenseCourseId,
             lastHealthDailySteps = mergedHealthDaily,
             lastHealthEpochDay = mergedHealthDay,
             updatedAtEpochMs = maxOf(local.updatedAtEpochMs, incoming.updatedAtEpochMs)

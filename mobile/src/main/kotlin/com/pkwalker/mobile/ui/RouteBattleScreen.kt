@@ -25,11 +25,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -241,7 +244,9 @@ fun RouteBattleScreen(
                                     trainerOtName = state.trainerOtName,
                                     trainerTid = state.trainerTid,
                                     trainerSid = state.trainerSid,
-                                    canReceiveVisitor = hasActivePartner && !visitorBagFull
+                                    canReceiveVisitor = hasActivePartner && !visitorBagFull,
+                                    incenseSpeciesId = state.watchSession.activeIncenseSpeciesId,
+                                    incenseCourseId = state.watchSession.activeIncenseCourseId
                                 )
                                 outcomeCommitted = false
                                 reportedEnemyIds.clear()
@@ -316,7 +321,9 @@ fun RouteBattleScreen(
                                             trainerOtName = state.trainerOtName,
                                             trainerTid = state.trainerTid,
                                             trainerSid = state.trainerSid,
-                                            canReceiveVisitor = hasActivePartner && !visitorBagFull
+                                            canReceiveVisitor = hasActivePartner && !visitorBagFull,
+                                            incenseSpeciesId = state.watchSession.activeIncenseSpeciesId,
+                                            incenseCourseId = state.watchSession.activeIncenseCourseId
                                         )
                                         outcomeCommitted = false
                                         reportedEnemyIds.clear()
@@ -499,6 +506,7 @@ fun RouteBattleScreen(
                 }
 
                 // Opponent HUD top-left
+                val enemyAlreadyCaught = state.discoveredDex[enemyMon.speciesId]?.caught == true
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -507,14 +515,28 @@ fun RouteBattleScreen(
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = "${battle.trainerTitle} ${battle.trainerName} • ${enemyMon.speciesName} Lv.${enemyMon.level}",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "${battle.trainerTitle} ${battle.trainerName} • ${enemyMon.speciesName} Lv.${enemyMon.level}",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (enemyAlreadyCaught) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Already caught",
+                                tint = Color(0xFF4ADE80),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                     val enemyFrac = (battle.activeEnemy.currentHp.toFloat() / battle.activeEnemy.maxHp.coerceAtLeast(1)).coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { enemyFrac },
@@ -549,7 +571,7 @@ fun RouteBattleScreen(
                         .graphicsLayer { translationY = -idleBob }
                 )
 
-                // Player Sprite bottom-left
+                // Player Sprite bottom-left (flipped horizontally so companion faces enemy)
                 Image(
                     bitmap = playerSprite.asImageBitmap(),
                     contentDescription = playerMon.nickname,
@@ -558,7 +580,10 @@ fun RouteBattleScreen(
                         .align(Alignment.BottomStart)
                         .padding(start = 18.dp, bottom = 10.dp)
                         .size(92.dp)
-                        .graphicsLayer { translationY = idleBob }
+                        .graphicsLayer {
+                            scaleX = -1f
+                            translationY = idleBob
+                        }
                 )
 
                 // Player HUD bottom-right

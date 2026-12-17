@@ -418,7 +418,15 @@ class WearSessionRepository(private val context: Context) {
     suspend fun setCourse(courseId: String) {
         val current = currentSession()
         val course = CourseCatalog.findById(courseId)
-        saveSession(current.copy(courseId = courseId, lastEventText = "Moved to ${course.name}"))
+        val clearedIncense = current.activeIncenseSpeciesId != null && courseId != current.activeIncenseCourseId
+        saveSession(
+            current.copy(
+                courseId = courseId,
+                activeIncenseSpeciesId = if (clearedIncense) null else current.activeIncenseSpeciesId,
+                activeIncenseCourseId = if (clearedIncense) null else current.activeIncenseCourseId,
+                lastEventText = "Moved to ${course.name}"
+            )
+        )
     }
 
     suspend fun setWeather(weather: WeatherState) {

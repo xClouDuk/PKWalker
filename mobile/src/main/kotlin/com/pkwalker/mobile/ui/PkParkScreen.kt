@@ -71,7 +71,8 @@ private data class ParkHabitat(
     val treeInner: Color,
     val pathColor: Color,
     val waterColor: Color,
-    val waterShimmer: Color
+    val waterShimmer: Color,
+    val particleStyle: String? = null
 )
 
 private val PARK_HABITATS = listOf(
@@ -190,8 +191,24 @@ fun PkParkScreen(
         val byId = state.pcBox.associateBy { it.id }
         state.parkResidentIds.mapNotNull { byId[it] }.take(30)
     }
-    val habitat = remember(state.parkHabitatId) {
-        PARK_HABITATS.firstOrNull { it.id == state.parkHabitatId } ?: PARK_HABITATS.first()
+    val allHabitats = remember(state.unlockedParkHabitats) {
+        PARK_HABITATS + state.unlockedParkHabitats.map { preset ->
+            ParkHabitat(
+                id = preset.id,
+                label = preset.label,
+                grassPrimary = Color(preset.grassPrimaryHex),
+                grassAlt = Color(preset.grassAltHex),
+                treeOuter = Color(preset.treeOuterHex),
+                treeInner = Color(preset.treeInnerHex),
+                pathColor = Color(preset.pathHex),
+                waterColor = Color(preset.waterHex),
+                waterShimmer = Color(preset.waterShimmerHex),
+                particleStyle = preset.particleStyle
+            )
+        }
+    }
+    val habitat = remember(state.parkHabitatId, allHabitats) {
+        allHabitats.firstOrNull { it.id == state.parkHabitatId } ?: allHabitats.first()
     }
     var selectedId by remember(residents) {
         mutableStateOf(residents.firstOrNull()?.id)
@@ -290,7 +307,7 @@ fun PkParkScreen(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            PARK_HABITATS.forEach { hab ->
+            allHabitats.forEach { hab ->
                 FilterChip(
                     selected = hab.id == habitat.id,
                     onClick = { onSelectHabitat(hab.id) },
@@ -501,6 +518,23 @@ private fun ParkMeadowCanvas(
                 drawCircle(habitat.treeOuter, treeR, Offset(w - treeR * 0.55f, ty))
                 drawCircle(habitat.treeInner, treeR * 0.7f, Offset(w - treeR * 0.55f, ty - 3f))
                 ty += treeStep
+            }
+
+            // Optional seasonal particles for Event-unlocked PKPark habitats
+            if (habitat.particleStyle == "SNOW") {
+                val drift = (animTick % 120) / 120f
+                for (i in 0 until 24) {
+                    val sx = (i * 47 + kotlin.math.sin((drift * 6.28 + i)).toFloat() * 10f) % w
+                    val sy = (i * 31 + drift * h) % h
+                    drawCircle(Color.White.copy(alpha = 0.72f), 2.5f + (i % 2), Offset(sx.coerceIn(0f, w), sy))
+                }
+            } else if (habitat.particleStyle == "PETALS") {
+                val drift = (animTick % 120) / 120f
+                for (i in 0 until 20) {
+                    val px = (i * 59 + drift * w * 0.8f) % w
+                    val py = (i * 37 + drift * h) % h
+                    drawCircle(Color(0xFFFBCFE8).copy(alpha = 0.8f), 3f, Offset(px, py))
+                }
             }
         }
 

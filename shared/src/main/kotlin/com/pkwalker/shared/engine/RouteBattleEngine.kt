@@ -93,6 +93,8 @@ data class RouteBattleState(
     val xpGainedById: Map<String, Long> = emptyMap(),
     val wattsBonusEarned: Int = 0,
     val canReceiveVisitor: Boolean = true,
+    val incenseSpeciesId: Int? = null,
+    val incenseCourseId: String? = null,
     val triggeredEncounter: WalkerPokemon? = null
 ) {
     val activePlayer: BattleCombatant get() = playerTeam[activePlayerIndex]
@@ -153,6 +155,8 @@ object RouteBattleEngine {
         trainerTid: Int = 0,
         trainerSid: Int = 0,
         canReceiveVisitor: Boolean = true,
+        incenseSpeciesId: Int? = null,
+        incenseCourseId: String? = null,
         rng: Random = Random.Default
     ): RouteBattleState {
         require(playerTeam.isNotEmpty()) { "Choose at least 1 companion for your Battle Team in the Box first." }
@@ -207,6 +211,8 @@ object RouteBattleEngine {
             trainerTid = trainerTid,
             trainerSid = trainerSid,
             canReceiveVisitor = canReceiveVisitor,
+            incenseSpeciesId = incenseSpeciesId,
+            incenseCourseId = incenseCourseId,
             playerTeam = hydratedPlayerTeam,
             activePlayerIndex = 0,
             enemyTeam = enemyTeam,
@@ -520,7 +526,16 @@ object RouteBattleEngine {
         if (rng.nextInt(100) >= state.mode.encounterChancePct) return null
         val course = CourseCatalog.findById(state.courseId)
         val pool = CourseCatalog.effectiveWildPool(course)
-        val pick = pool[rng.nextInt(pool.size)]
+        val incenseMatch = if (state.incenseSpeciesId != null && state.incenseCourseId == state.courseId) {
+            pool.firstOrNull { it.speciesId == state.incenseSpeciesId }
+        } else {
+            null
+        }
+        val pick = if (incenseMatch != null && rng.nextInt(100) < PkWalkerEngine.INCENSE_BOOST_CHANCE_PERCENT) {
+            incenseMatch
+        } else {
+            pool[rng.nextInt(pool.size)]
+        }
         val isShiny = rng.nextInt(100) == 0 // Exact 1% boosted route encounter shiny chance
         return NationalDexCatalog.createPokemon(
             dexNumber = pick.speciesId,

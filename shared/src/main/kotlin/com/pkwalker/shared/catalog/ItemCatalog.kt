@@ -90,6 +90,7 @@ object ItemCatalog {
         ItemDefinition(333, "Calcium", "Vitamin", ItemGroup.OTHER, "Nutrient drink: raises a companion's Sp.Atk EVs by +10 (up to 252/510 caps).", isHoldable = false, dowsingMinSteps = 1200, dowsingWeight = 4, shopPriceWatts = 80),
         ItemDefinition(334, "Zinc", "Vitamin", ItemGroup.OTHER, "Nutrient drink: raises a companion's Sp.Def EVs by +10 (up to 252/510 caps).", isHoldable = false, dowsingMinSteps = 1200, dowsingWeight = 4, shopPriceWatts = 80),
         ItemDefinition(335, "Carbos", "Vitamin", ItemGroup.OTHER, "Nutrient drink: raises a companion's Speed EVs by +10 (up to 252/510 caps).", isHoldable = false, dowsingMinSteps = 1200, dowsingWeight = 4, shopPriceWatts = 80),
+        ItemDefinition(340, "Route Incense", "Incense", ItemGroup.OTHER, "Choose 1 species on your active route for a 60% encounter boost across PK Radar & Route Battles until caught or you switch routes.", isHoldable = false, dowsingMinSteps = 999999, dowsingWeight = 0, shopPriceWatts = 160),
 
         // Berries
         ItemDefinition(230, "Oran Berry", "Berry", ItemGroup.BERRY, "Consumable: heals 10 HP automatically when holder drops below 50% HP.", isHoldable = true, dowsingMinSteps = 0, dowsingWeight = 16),
@@ -213,6 +214,9 @@ object ItemCatalog {
 
     fun isVitamin(name: String): Boolean = vitaminStatKey(name) != null
 
+    fun isIncense(name: String): Boolean =
+        name.trim().equals("Route Incense", ignoreCase = true)
+
     fun vitaminStatKey(name: String): String? = when (name.trim().lowercase()) {
         "hp up" -> "hp"
         "protein" -> "atk"
@@ -240,6 +244,7 @@ object ItemCatalog {
             isMint(clean) ||
             isAbilityModifier(clean) ||
             isVitamin(clean) ||
+            isIncense(clean) ||
             groupFor(clean) == ItemGroup.EVOLUTION ||
             clean.equals("Hard Stone", ignoreCase = true)
     }

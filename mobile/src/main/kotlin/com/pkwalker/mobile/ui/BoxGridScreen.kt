@@ -29,8 +29,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,11 +71,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.pkwalker.mobile.data.CompanionState
 import com.pkwalker.shared.catalog.BattleDataCatalog
+import com.pkwalker.shared.catalog.CourseCatalog
 import com.pkwalker.shared.catalog.EvolutionCandidate
 import com.pkwalker.shared.catalog.EvolutionCatalog
 import com.pkwalker.shared.catalog.FormAndGenderCatalog
 import com.pkwalker.shared.catalog.ItemCatalog
 import com.pkwalker.shared.catalog.ItemGroup
+import com.pkwalker.shared.catalog.NationalDexCatalog
 import com.pkwalker.shared.catalog.TmHmCatalog
 import com.pkwalker.shared.model.DisplayTheme
 import com.pkwalker.shared.model.PokemonType
@@ -97,6 +102,7 @@ fun BoxGridScreen(
     onUseNatureMint: (WalkerPokemon, String) -> Unit = { _, _ -> },
     onUseEvVitamin: (WalkerPokemon, String) -> Unit = { _, _ -> },
     onUseAbilityModifier: (WalkerPokemon, String, String) -> Unit = { _, _, _ -> },
+    onActivateIncense: (Int) -> Unit = {},
     onExportPkFile: (WalkerPokemon) -> Unit,
     onCopyShowdown: (WalkerPokemon) -> Unit,
     onDelete: (WalkerPokemon) -> Unit
@@ -125,6 +131,7 @@ fun BoxGridScreen(
     var evoChoiceTarget by remember { mutableStateOf<Pair<WalkerPokemon, List<EvolutionCandidate>>?>(null) }
     var tmTeachTarget by remember { mutableStateOf<Pair<WalkerPokemon, String>?>(null) }
     var abilityChoiceTarget by remember { mutableStateOf<Pair<WalkerPokemon, String>?>(null) }
+    var showIncenseDialog by remember { mutableStateOf(false) }
     var movePickerSlot by remember { mutableIntStateOf(-1) }
 
     val activeBagUseItem = remember(pendingBagUseItem, state.bagItems) {
@@ -318,9 +325,13 @@ fun BoxGridScreen(
                                                 if (ItemCatalog.isUsableFromBag(item.name)) {
                                                     FilledTonalButton(
                                                         onClick = {
-                                                            pendingBagUseItem = item.name
-                                                            selectedId = null
-                                                            showBagView = false
+                                                            if (ItemCatalog.isIncense(item.name)) {
+                                                                showIncenseDialog = true
+                                                            } else {
+                                                                pendingBagUseItem = item.name
+                                                                selectedId = null
+                                                                showBagView = false
+                                                            }
                                                         },
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                                     ) {
@@ -1613,6 +1624,190 @@ fun BoxGridScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { abilityChoiceTarget = null }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+    }
+
+    // Route Incense PKDex-style Species Picker Dialog
+    if (showIncenseDialog) {
+        val activeCourseId = state.watchSession.courseId.ifBlank { state.selectedCourseId }
+        val activeCourse = remember(activeCourseId) { CourseCatalog.findById(activeCourseId) }
+        val routePool = remember(activeCourseId) {
+            CourseCatalog.effectiveWildPool(activeCourse)
+                .distinctBy { it.speciesId }
+                .sortedBy { it.speciesId }
+        }
+        var incenseSearch by remember { mutableStateOf("") }
+        var pickedSpeciesId by remember(activeCourseId) {
+            mutableIntStateOf(
+                state.watchSession.activeIncenseSpeciesId
+                    ?: routePool.firstOrNull()?.speciesId
+                    ?: 25
+            )
+        }
+        val filteredPool = remember(routePool, incenseSearch) {
+            val q = incenseSearch.trim().lowercase()
+            if (q.isEmpty()) routePool else routePool.filter { enc ->
+                val meta = NationalDexCatalog.lookup(enc.speciesId)
+                meta.name.lowercase().contains(q) || enc.speciesId.toString().contains(q.removePrefix("#"))
+            }
+        }
+
+        Dialog(onDismissRequest = { showIncenseDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Route Incense • ${activeCourse.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Pick 1 species from ${activeCourse.name} (${routePool.size} available) to give PK Radar & Route Battle encounters a 60% chance of spawning it.\n• Lasts through failed catches or fleeing.\n• Ends once you catch the chosen species on this route, or if you switch routes.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = incenseSearch,
+                        onValueChange = { incenseSearch = it },
+                        placeholder = { Text("Search route species...") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (incenseSearch.isNotEmpty()) {
+                                IconButton(onClick = { incenseSearch = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(270.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredPool, key = { it.speciesId }) { enc ->
+                            val meta = NationalDexCatalog.lookup(enc.speciesId)
+                            val isSelected = pickedSpeciesId == enc.speciesId
+                            val isCaught = state.discoveredDex[enc.speciesId]?.caught == true
+                            val previewMon = remember(enc.speciesId) {
+                                WalkerPokemon(
+                                    id = "incense_${enc.speciesId}",
+                                    speciesId = meta.dexNumber,
+                                    speciesName = meta.name,
+                                    nickname = meta.name,
+                                    level = enc.level,
+                                    experience = 0L,
+                                    types = meta.types,
+                                    generation = meta.generation
+                                )
+                            }
+                            val bmp = remember(enc.speciesId, state.spritePackVersion, state.theme) {
+                                ParkSpriteRenderer.renderParkSprite(
+                                    context = context,
+                                    pokemon = previewMon,
+                                    outputSizePx = 80,
+                                    lcdMonochrome = state.theme == DisplayTheme.LCD_MONOCHROME
+                                )
+                            }
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { pickedSpeciesId = enc.speciesId },
+                                border = if (isSelected) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    null
+                                },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "#${enc.speciesId}",
+                                            fontSize = 9.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (isCaught) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = "Caught",
+                                                tint = Color(0xFF2E7D32),
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = meta.name,
+                                        filterQuality = FilterQuality.None,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Text(
+                                        text = meta.name,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val pickedMeta = remember(pickedSpeciesId) { NationalDexCatalog.lookup(pickedSpeciesId) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { showIncenseDialog = false }) { Text("Cancel") }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                onActivateIncense(pickedSpeciesId)
+                                showIncenseDialog = false
+                            }
+                        ) {
+                            Text("Boost ${pickedMeta.name} (60%)")
+                        }
                     }
                 }
             }

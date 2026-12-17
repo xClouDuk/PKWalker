@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -489,19 +490,43 @@ fun PokeRadarScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Partner (left)
+                            // Partner (left — flipped to face right toward opponent)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Image(
                                     bitmap = partnerBmp.asImageBitmap(),
                                     contentDescription = "Partner",
                                     filterQuality = FilterQuality.None,
-                                    modifier = Modifier.size(spriteSize)
+                                    modifier = Modifier
+                                        .size(spriteSize)
+                                        .graphicsLayer(scaleX = -1f)
                                 )
                                 RetroHpBar(battle.partnerHp, battle.maxPartnerHp, palette.lcdText)
                             }
-                            // Wild visitor (right)
+                            // Wild visitor (right — shows Caught green checkmark badge if already caught)
+                            val wildAlreadyCaught = battle.wildPokemon.speciesId in session.caughtCourseSpeciesIds
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                RetroHpBar(battle.wildHp, battle.maxWildHp, palette.lcdText)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    RetroHpBar(battle.wildHp, battle.maxWildHp, palette.lcdText)
+                                    if (wildAlreadyCaught) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(13.dp)
+                                                .background(Color(0xFF2E7D32), CircleShape)
+                                                .border(1.dp, Color.White, CircleShape)
+                                        ) {
+                                            Text(
+                                                text = "✓",
+                                                color = Color.White,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+                                }
                                 Image(
                                     bitmap = wildBmp.asImageBitmap(),
                                     contentDescription = battle.wildPokemon.speciesName,

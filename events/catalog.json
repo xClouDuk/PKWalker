@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 1,
+  "updatedAtIso": "2026-12-17",
+  "events": [
+    {
+      "id": "winter_solstice",
+      "title": "Winter Solstice Festival",
+      "subtitle": "10 Free Tiers • ★ Shiny Glaceon Finale",
+      "description": "Celebrate the winter season by walking, befriending visitors, dowsing treasures, checking partner gifts, and winning Route Battles. Progress stays permanently unlockable with zero FOMO.",
+      "status": "ACTIVE",
+      "seasonTag": "WINTER 2026",
+      "artworkTheme": "winter_solstice",
+      "primaryHex": 4279183682,
+      "secondaryHex": 4279979890,
+      "accentHex": 4286436348,
+      "featuredSpeciesId": 471,
+      "featuredShiny": true,
+      "featuredCaption": "Tier 10 Grand Prize: ★ Shiny Glaceon",
+      "minAppVersion": "1.6.0",
+      "habitatPreset": {
+        "id": "frostpine_clearing",
+        "label": "Frostpine Clearing",
+        "grassPrimaryHex": 4287609048,
+        "grassAltHex": 4286293962,
+        "treeOuterHex": 4280110671,
+        "treeInnerHex": 4281563768,
+        "pathHex": 4292669176,
+        "waterHex": 4282090168,
+        "waterShimmerHex": 4292933626,
+        "particleStyle": "SNOW"
+      },
+      "tiers": [
+        {
+          "tier": 1,
+          "requiredPoints": 100,
+          "title": "Trail Scent",
+          "rewards": [
+            {
+              "kind": "ITEM",
+              "label": "1× Route Incense",
+              "itemName": "Route Incense",
+              "itemQuantity": 1
+            }
+          ]
+        },
+        {
+          "tier": 2,
+          "requiredPoints": 250,
+          "title": "Fireside Rations",
+          "rewards": [
+            {
+              "kind": "WATTS",
+              "label": "+50W",
+              "watts": 50
+            },
+            {
+              "kind": "ITEM",
+              "label": "3× Sitrus Berry",
+              "itemName": "Sitrus Berry",
+              "itemQuantity": 3
+            }
+          ]
+        },
+        {
+          "tier": 3,
+          "requiredPoints": 450,
+          "title": "Frostbound Relics",
+          "rewards": [
+            {
+              "kind": "ITEM",
+              "label": "Ice Stone",
+              "itemName": "Ice Stone",
+              "itemQuantity": 1
+            },
+            {
+              "kind": "ITEM",
+              "label": "Never-Melt Ice",
+              "itemName": "Never-Melt Ice",
+              "itemQuantity": 1
+            }
+          ]
+        },
+        {
+          "tier": 4,
+          "requiredPoints": 700,
+          "title": "Solstice Courier",
+          "rewards": [
+            {
+              "kind": "COMPANION",
+              "label": "Lv.15 Delibird (holding Rare Candy)",
+              "speciesId": 225,
+              "speciesLevel": 15,
+              "isShiny": false,
+              "nature": "Jolly",
+              "heldItemName": "Rare Candy",
+              "moves": ["Ice Shard", "Ice Beam", "Aerial Ace", "Fly"],
+              "minIv": 22
+            }
+          ]
+        },
+        {
+          "tier": 5,
+          "requiredPoints": 950,
+          "title": "Subzero Technique",
+          "rewards": [
+            {
+              "kind": "ITEM",
+              "label": "TM13 Ice Beam",
+              "itemName": "TM13 Ice Beam",
+              "itemQuantity": 1
+            },
+            {
+              "kind": "ITEM",
+              "label": "Modest Mint",
+              "itemName": "Modest Mint",
+              "itemQuantity": 1
+            }
+          ]
+        },
+        {
+          "tier": 6,
+          "requiredPoints": 1250,
+          "title": "Botanist's Bundle",
+          "rewards": [
+            {
+              "kind": "ITEM",
+              "label": "3× Route Incense",
+              "itemName": "Route Incense",
+              "itemQuantity": 3
+            }
+          ]
+        },
+        {
+          "tier": 7,
+          "requiredPoints": 1550,
+          "title": "Special Conditioning",
+          "rewards": [
+            {
+              "kind": "ITEM",
+              "label": "Power Lens",
+              "itemName": "Power Lens",
+              "itemQuantity": 1
+            },
+            {
+              "kind": "ITEM",
+              "label": "2× Calcium",
+              "itemName": "Calcium",
+              "itemQuantity": 2
+            },
+            {
+              "kind": "ITEM",
+              "label": "Ability Capsule",
+              "itemName": "Ability Capsule",
+              "itemQuantity": 1
+            }
+          ]
+        },
+        {
+          "tier": 8,
+          "requiredPoints": 1850,
+          "title": "Sanctuary Snowfall",
+          "rewards": [
+            {
+              "kind": "PARK_HABITAT",
+              "label": "PKPark Habitat: Frostpine Clearing",
+              "habitatId": "frostpine_clearing"
+            }
+          ]
+        },
+        {
+          "tier": 9,
+          "requiredPoints": 2150,
+          "title": "Aurora Treasury",
+          "rewards": [
+            {
+              "kind": "ITEM",
+              "label": "Ability Patch",
+              "itemName": "Ability Patch",
+              "itemQuantity": 1
+            },
+            {
+              "kind": "WATTS",
+              "label": "+150W",
+              "watts": 150
+            }
+          ]
+        },
+        {
+          "tier": 10,
+          "requiredPoints": 2500,
+          "title": "Solstice Crowning Prize",
+          "rewards": [
+            {
+              "kind": "COMPANION",
+              "label": "★ Shiny Lv.30 Glaceon (Modest • High IV • Leftovers)",
+              "speciesId": 471,
+              "speciesLevel": 30,
+              "isShiny": true,
+              "nature": "Modest",
+              "heldItemName": "Leftovers",
+              "moves": ["Ice Beam", "Blizzard", "Shadow Ball", "Water Pulse"],
+              "minIv": 28
+            },
+            {
+              "kind": "BADGE",
+              "label": "Event Title: Solstice Star",
+              "badgeTitle": "Solstice Star"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "blossom_breeze",
+      "title": "Blossom Breeze Walk",
+      "subtitle": "Upcoming Spring Pass • Preview",
+      "description": "Drifting cherry blossoms are on the horizon! Check back for new spring companions, Route Incense bundles, Leaf & Sun Stones, a Blossom Grove PKPark habitat, and a shiny spring finale—always permanently playable.",
+      "status": "UPCOMING",
+      "seasonTag": "UPCOMING • SPRING",
+      "artworkTheme": "blossom_breeze",
+      "primaryHex": 4284295746,
+      "secondaryHex": 4287384166,
+      "accentHex": 4294551764,
+      "featuredSpeciesId": 470,
+      "featuredShiny": true,
+      "featuredCaption": "Coming Soon: Spring Companions, Blossom Grove & Route Incense",
+      "minAppVersion": "1.6.0",
+      "tiers": []
+    }
+  ]
+}
